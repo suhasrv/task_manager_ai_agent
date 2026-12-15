@@ -204,13 +204,13 @@ The application frontend is built using **Pure Python Streamlit** implementing t
 - **Accidental Data Loss Prevention**: SaaS Multi-Select and Danger Zone double-confirmation gates on mass deletion.
 
 ### Modular View Architecture
-- **📊 Executive Dashboard ([views/dashboard.py](file:///c:/new_project_testing/task_manager_agent/frontend/views/dashboard.py))**: Real-time KPI cards, completion velocity progress bar, priority radar.
-- **📋 Task Management Board ([views/task_board.py](file:///c:/new_project_testing/task_manager_agent/frontend/views/task_board.py))**: 3-column Kanban board (*Pending* | *In Progress* | *Completed*) + filterable dense list.
-- **📅 Schedule & Calendar ([views/schedule.py](file:///c:/new_project_testing/task_manager_agent/frontend/views/schedule.py))**: Overdue alert banners, today's focus, and upcoming chronological timeline.
-- **💬 AI Agent Studio ([views/agent_studio.py](file:///c:/new_project_testing/task_manager_agent/frontend/views/agent_studio.py))**: Conversational interface with 24-prompt interactive library and execution badges.
-- **✏️ Create Task ([views/create_task.py](file:///c:/new_project_testing/task_manager_agent/frontend/views/create_task.py))**: Structured task builder with live design token preview.
-- **🔍 Semantic Search ([views/search.py](file:///c:/new_project_testing/task_manager_agent/frontend/views/search.py))**: Vector space query explorer with relevance chips.
-- **⚙️ Settings & Telemetry ([views/settings.py](file:///c:/new_project_testing/task_manager_agent/frontend/views/settings.py))**: Live API latency ping, model failover hierarchy, and database status.
+- **📊 Executive Dashboard ([frontend/views/dashboard.py](frontend/views/dashboard.py))**: Real-time KPI cards, completion velocity progress bar, priority radar.
+- **📋 Task Management Board ([frontend/views/task_board.py](frontend/views/task_board.py))**: 3-column Kanban board (*Pending* | *In Progress* | *Completed*) + filterable dense list.
+- **📅 Schedule & Calendar ([frontend/views/schedule.py](frontend/views/schedule.py))**: Overdue alert banners, today's focus, and upcoming chronological timeline.
+- **💬 AI Agent Studio ([frontend/views/agent_studio.py](frontend/views/agent_studio.py))**: Conversational interface with 24-prompt interactive library and execution badges.
+- **✏️ Create Task ([frontend/views/create_task.py](frontend/views/create_task.py))**: Structured task builder with live design token preview.
+- **🔍 Semantic Search ([frontend/views/search.py](frontend/views/search.py))**: Vector space query explorer with relevance chips.
+- **⚙️ Settings & Telemetry ([frontend/views/settings.py](frontend/views/settings.py))**: Live API latency ping, model failover hierarchy, and database status.
 
 ---
 
