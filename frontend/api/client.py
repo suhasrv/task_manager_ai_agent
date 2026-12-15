@@ -1,5 +1,6 @@
 import os
 import time
+import uuid
 from typing import List, Dict, Any, Optional
 import httpx
 import streamlit as st
@@ -23,6 +24,30 @@ def _current_ui_view() -> str:
         return "APIClient"
 
 
+def _demo_session_id() -> str:
+    """Return stable per-browser-session ID for demo chat rate limiting."""
+    try:
+        if "demo_session_id" not in st.session_state:
+            st.session_state["demo_session_id"] = uuid.uuid4().hex
+        return str(st.session_state["demo_session_id"])
+    except Exception:
+        return "cli-session"
+
+
+def _resolve_api_url() -> str:
+    """Resolve backend API URL from env vars first, then Streamlit Cloud secrets."""
+    env_url = os.getenv("API_URL")
+    if env_url:
+        return env_url
+    try:
+        secret_url = st.secrets.get("API_URL")
+        if secret_url:
+            return str(secret_url)
+    except Exception:
+        pass
+    return "http://127.0.0.1:8000/api/v1"
+
+
 class APIClient:
     """
     Robust HTTP API Client connecting the Streamlit frontend to the FastAPI backend.
@@ -41,8 +66,7 @@ class APIClient:
             return
 
         setup_logging(layer="frontend", level="INFO")
-        env_url = os.getenv("API_URL", "http://127.0.0.1:8000/api/v1")
-        self.base_url = (base_url or env_url).rstrip("/")
+        self.base_url = (base_url or _resolve_api_url()).rstrip("/")
 
         self._client = httpx.Client(
             timeout=15.0,
@@ -85,6 +109,7 @@ class APIClient:
         headers = dict(kwargs.pop("headers", {}) or {})
         headers["X-Request-ID"] = req_id
         headers["X-UI-Source"] = ui_source
+        headers["X-Session-ID"] = _demo_session_id()
 
         t0 = time.time()
         try:
@@ -312,11 +337,17 @@ class APIClient:
             return_on_error=None,
         )
         if resp is None:
-            err_msg = (self.last_error or {}).get("what", {}).get("message", "Could not reach AI Agent")
+            last = self.last_error or {}
+            err_msg = (
+                last.get("message")
+                or last.get("what", {}).get("message")
+                or "Could not reach AI Agent"
+            )
+            is_rate_limit = last.get("status_code") == 429 or (last.get("what") or {}).get("status_code") == 429
             return {
-                "status": "error",
+                "status": "rate_limited" if is_rate_limit else "error",
                 "error": err_msg,
-                "output": f"Could not reach AI Agent: {err_msg}",
+                "output": err_msg if is_rate_limit else f"Could not reach AI Agent: {err_msg}",
             }
         return resp
 
@@ -371,6 +402,27 @@ class APIClient:
             timeout=5.0,
             silent_success=True,
             return_on_error={"eval_history": []},
+        )
+
+    def get_chat_quota(self) -> Dict[str, Any]:
+        """Get remaining hourly AI chat quota for this session."""
+        return self._request(
+            "GET",
+            "/agent/quota",
+            "get_chat_quota",
+            timeout=5.0,
+            silent_success=True,
+            return_on_error={"limit": 20, "used": 0, "remaining": 20},
+        )
+
+    def reset_demo_data(self) -> Dict[str, Any]:
+        """Reset demo workspace tasks and vector index to starter state."""
+        return self._request(
+            "POST",
+            "/demo/reset",
+            "reset_demo_data",
+            timeout=30.0,
+            return_on_error={"status": "error"},
         )
 
     def get_logs(

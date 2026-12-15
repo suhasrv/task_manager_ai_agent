@@ -116,8 +116,26 @@ def render_sidebar(api_client, tasks: List[Dict[str, Any]]) -> str:
             unsafe_allow_html=True,
         )
 
-    # 5. Sidebar Telemetry Footer
+    # 5. Demo Protection Action & Sidebar Telemetry Footer
     st.sidebar.markdown("---")
+    if st.sidebar.button(
+        "Reset Demo Data",
+        key="sidebar_reset_demo_btn",
+        icon=":material/restart_alt:",
+        use_container_width=True,
+        help="Restore clean starter demo tasks in Supabase and reseed ChromaDB.",
+    ):
+        res = api_client.reset_demo_data() if hasattr(api_client, "reset_demo_data") else {}
+        if res.get("status") == "reset":
+            st.cache_data.clear()
+            st.toast(
+                f"Demo workspace reset ({res.get('seeded', 0)} starter tasks).",
+                icon=":material/check_circle:",
+            )
+            st.rerun()
+        else:
+            st.sidebar.error("Failed to reset demo data.", icon=":material/error:")
+
     eng_icon = svg_icon("hub", size=14, color="#8DD017")
     prov_icon = svg_icon("neurology", size=14, color="#AAAAAA")
     ver_icon = svg_icon("label", size=14, color="#AAAAAA")

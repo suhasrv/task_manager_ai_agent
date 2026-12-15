@@ -6,6 +6,7 @@ from backend.models.schemas import (
     TaskCreate, TaskResponse, TaskUpdate, TaskStatus, TaskPriority
 )
 from backend.config import get_settings
+from backend.services.demo_protection import SlidingWindowRateLimiter, reset_demo_workspace
 from backend.services.task_service import TaskService
 from backend.agents.task_agent import TaskManagerAgent
 from backend.utils.app_logger import (
@@ -31,6 +32,20 @@ def get_agent():
 
 # Cache for frequently accessed data
 _response_cache = {}
+_chat_rate_limiter = SlidingWindowRateLimiter(
+    max_requests=get_settings().DEMO_CHAT_RATE_LIMIT_PER_HOUR,
+    window_seconds=3600,
+)
+
+
+def _session_rate_key(http_request: Request) -> str:
+    """Resolve stable per-session rate-limit key from header or client IP."""
+    sess = (http_request.headers.get("X-Session-ID") or "").strip()
+    if sess:
+        return sess
+    if http_request.client and http_request.client.host:
+        return f"ip:{http_request.client.host}"
+    return "anonymous"
 
 # ============================================================================
 # TASK CRUD ENDPOINTS
@@ -141,10 +156,29 @@ async def delete_task(task_id: str, response: Response):
 # ============================================================================
 
 @router.post("/agent/chat")
-async def agent_chat(http_request: Request, request: dict = Body(...)):
-    """Chat with the AI Task Manager Agent"""
+async def agent_chat(http_request: Request, response: Response, request: dict = Body(...)):
+    """Chat with the AI Task Manager Agent (subject to hourly per-session demo cap)."""
     req_id = getattr(http_request.state, "request_id", None)
     ui_source = getattr(http_request.state, "ui_source", "agent_chat")
+    session_key = _session_rate_key(http_request)
+    allowed, remaining, retry_after = _chat_rate_limiter.check_and_consume(session_key)
+    response.headers["X-RateLimit-Limit"] = str(_chat_rate_limiter.max_requests)
+    response.headers["X-RateLimit-Remaining"] = str(remaining)
+
+    if not allowed:
+        raise HTTPException(
+            status_code=429,
+            detail=(
+                f"Demo chat limit reached ({_chat_rate_limiter.max_requests} chats/hour per session). "
+                f"Try again in {retry_after}s."
+            ),
+            headers={
+                "Retry-After": str(retry_after),
+                "X-RateLimit-Limit": str(_chat_rate_limiter.max_requests),
+                "X-RateLimit-Remaining": "0",
+            },
+        )
+
     try:
         message = request.get("message", "")
         if not message:
@@ -154,6 +188,7 @@ async def agent_chat(http_request: Request, request: dict = Body(...)):
         
         agent = get_agent()
         result = await agent.process_user_input(message, conversation_history=conversation_history)
+        result["demo_quota"] = _chat_rate_limiter.get_status(session_key)
         
         if result.get("status") == "error":
             err_detail = result.get("error") or result.get("output") or "Unknown agent failure"
@@ -229,6 +264,20 @@ async def get_prompt_version():
         "orchestration": "LangGraph StateGraph",
         "model": active_model,
     }
+
+@router.get("/agent/quota")
+async def get_agent_quota(http_request: Request):
+    """Get remaining hourly AI chat quota for the current session."""
+    return _chat_rate_limiter.get_status(_session_rate_key(http_request))
+
+
+@router.post("/demo/reset")
+async def reset_demo_endpoint():
+    """Reset workspace tasks and ChromaDB embeddings to curated demo starter data."""
+    _response_cache.clear()
+    result = await reset_demo_workspace(task_service)
+    return {"status": "reset", **result}
+
 
 @router.get("/agent/eval-summary")
 async def get_eval_summary():

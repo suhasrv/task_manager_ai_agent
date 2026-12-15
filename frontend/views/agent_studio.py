@@ -19,6 +19,9 @@ def render_agent_studio_view(api_client) -> None:
     prompt_meta = api_client.get_prompt_version()
     active_version = prompt_meta.get("active_version", "v2.0.0")
     model_name = prompt_meta.get("model", "nvidia/nemotron-3.5-super-vl-120b-a12b")
+    quota_info = api_client.get_chat_quota() if hasattr(api_client, "get_chat_quota") else {"limit": 20, "remaining": 20}
+    quota_rem = quota_info.get("remaining", 20)
+    quota_limit = quota_info.get("limit", 20)
 
     bolt_icon = svg_icon("bolt", size=13, color="#8DD017")
     tag_icon = svg_icon("label", size=13, color="#AAAAAA")
@@ -47,7 +50,7 @@ def render_agent_studio_view(api_client) -> None:
                     {tag_icon}<span>Prompt: {active_version}</span>
                 </span>
                 <span class="mono-id" style="color: #8DD017; border-color: rgba(118, 185, 0, 0.4); background: rgba(118, 185, 0, 0.12);">
-                    {target_icon}<span>Benchmark: 93.3%</span>
+                    {target_icon}<span>Quota: {quota_rem}/{quota_limit}/hr</span>
                 </span>
             </div>
         </div>

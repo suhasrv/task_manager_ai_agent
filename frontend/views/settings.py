@@ -243,16 +243,35 @@ def render_settings_view(api_client, tasks: List[Dict[str, Any]]) -> None:
             unsafe_allow_html=True,
         )
 
-        if st.button(
-            "Purge Application Cache",
-            icon=":material/cleaning_services:",
-            use_container_width=False,
-        ):
-            st.cache_data.clear()
-            st.toast(
-                "Application cache cleared successfully.",
-                icon=":material/check_circle:",
-            )
+        c_cache, c_demo = st.columns(2)
+        with c_cache:
+            if st.button(
+                "Purge Application Cache",
+                icon=":material/cleaning_services:",
+                use_container_width=True,
+            ):
+                st.cache_data.clear()
+                st.toast(
+                    "Application cache cleared successfully.",
+                    icon=":material/check_circle:",
+                )
+        with c_demo:
+            if st.button(
+                "Reset Demo Data",
+                icon=":material/restart_alt:",
+                use_container_width=True,
+                help="Restore curated starter tasks in Supabase and reseed ChromaDB embeddings.",
+            ):
+                res = api_client.reset_demo_data() if hasattr(api_client, "reset_demo_data") else {}
+                if res.get("status") == "reset":
+                    st.cache_data.clear()
+                    st.toast(
+                        f"Demo workspace reset ({res.get('seeded', 0)} tasks seeded).",
+                        icon=":material/check_circle:",
+                    )
+                    st.rerun()
+                else:
+                    st.error("Failed to reset demo data.", icon=":material/error:")
 
         st.markdown("</div>", unsafe_allow_html=True)
 

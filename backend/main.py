@@ -73,10 +73,11 @@ app = FastAPI(
 
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 
+cors_origins = settings.get_cors_origins()
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=cors_origins,
+    allow_credentials=(cors_origins != ["*"]),
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -281,11 +282,20 @@ async def root():
     }
 
 
+@app.get("/health")
+async def root_health():
+    """Root liveness endpoint for Render / Hugging Face Spaces health probes."""
+    return {
+        "status": "healthy",
+        "version": settings.API_VERSION,
+    }
+
+
 if __name__ == "__main__":
     uvicorn.run(
         "backend.main:app",
         host="0.0.0.0",
-        port=8000,
+        port=settings.PORT,
         reload=True if settings.DEBUG else False,
         log_level=settings.LOG_LEVEL.lower(),
     )

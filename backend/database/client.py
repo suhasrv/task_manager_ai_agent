@@ -264,8 +264,37 @@ class DatabaseManager:
         self.supabase = SupabaseClient()
         self.chroma = ChromaDBClient()
     
+    async def reseed_chroma_if_empty(self) -> int:
+        """Rebuild local ChromaDB task embeddings from Supabase when starting on ephemeral disk."""
+        try:
+            existing_count = self.chroma.collection.count()
+            if existing_count > 0:
+                return 0
+            tasks = await self.supabase.list_tasks(limit=250)
+            seeded = 0
+            for task in tasks:
+                tid = task.get("id")
+                title = task.get("title") or ""
+                if not tid or not title:
+                    continue
+                desc = task.get("description") or ""
+                tags = task.get("tags") or []
+                content = f"{title} {desc} {' '.join(tags)}".strip()
+                self.chroma.add_task_embedding(
+                    str(tid),
+                    content,
+                    {"title": title, "priority": str(task.get("priority", "medium"))},
+                )
+                seeded += 1
+            if seeded:
+                logger.info(f"Reseeded {seeded} task embedding(s) from Supabase into ChromaDB")
+            return seeded
+        except Exception as e:
+            logger.warning(f"ChromaDB startup reseed skipped: {e}")
+            return 0
+
     async def initialize_schema(self) -> None:
-        """Initialize database schema - Ensure tables exist"""
+        """Initialize database schema and ensure ephemeral vector index is synced."""
         try:
             # Check if reminders table exists by trying to query it
             try:
@@ -278,7 +307,8 @@ class DatabaseManager:
                     logger.warning("The reminders table needs to be created manually in Supabase.")
                 else:
                     logger.error(f"Error checking reminders table: {e}")
-            
+
+            await self.reseed_chroma_if_empty()
             logger.info("Database schema check complete")
         except Exception as e:
             logger.error(f"Error initializing schema: {e}")
