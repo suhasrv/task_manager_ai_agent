@@ -10,11 +10,33 @@
   },
   {
     "version": "v2.0.0",
-    "timestamp": "2026-11-22T18:52:21.695535",
-    "tool_call_accuracy": 100.0,
-    "task_success_rate": 100.0,
-    "avg_latency": 8.63,
-    "sample_size": 5,
+    "timestamp": "2026-12-15T18:31:51.018481",
+    "dataset_role": "dev set (used for tuning)",
+    "pass_rate": 87.5,
+    "ci_95": [
+      73.89,
+      94.54
+    ],
+    "avg_latency_ms": 28072.32,
+    "sample_size": 40,
+    "heldout_score": {
+      "k": 30,
+      "n": 35,
+      "pct": 85.71,
+      "ci_95": [
+        70.62,
+        93.74
+      ]
+    },
+    "tricky_score": {
+      "k": 14,
+      "n": 18,
+      "pct": 77.78,
+      "ci_95": [
+        54.78,
+        91.0
+      ]
+    },
     "description": "Optimized prompt for LangGraph, structured tool-calling, calendar lookup, and rescheduling"
   }
 ]

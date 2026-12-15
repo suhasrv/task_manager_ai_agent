@@ -9,7 +9,7 @@
 [![ChromaDB](https://img.shields.io/badge/ChromaDB-Vector_Store-FF4B4B?style=for-the-badge&logo=databricks&logoColor=white)](https://www.trychroma.com/)
 [![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white)](https://supabase.com/)
 [![Streamlit](https://img.shields.io/badge/Streamlit-1.40+-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white)](https://streamlit.io/)
-[![Pytest](https://img.shields.io/badge/Pytest-29_Passed_(100%25)-0A9EDC?style=for-the-badge&logo=pytest&logoColor=white)](https://docs.pytest.org/)
+[![Pytest](https://img.shields.io/badge/Pytest-42_Passed_(100%25)-0A9EDC?style=for-the-badge&logo=pytest&logoColor=white)](https://docs.pytest.org/)
 
 **An enterprise-grade, autonomous task intelligence system engineered at the intersection of Agentic AI, Information Retrieval (Vector Search), and Production ML Systems.**
 
@@ -29,7 +29,7 @@ This system replaces brittle rule-based schedulers with a **compiled Directed Cy
 1. **Agentic Decision Making vs. Brittle Prompting**: Transitioning from monolithic prompt chains to a modular StateGraph with explicit state nodes, conditional edges, retry loops, and failover fallbacks.
 2. **Dense Vector Space Retrieval**: Implementing vector semantic search over task context to solve vocabulary mismatch and capture high-dimensional conceptual intent.
 3. **Structured Tool Grounding**: Preventing hallucinated parameters via Pydantic v2 schemas and strict regex normalization.
-4. **Empirical Evaluation & LLMOps**: Building an automated 40-prompt benchmark testbed measuring **Tool-Call Accuracy**, **Task Success Rate**, and **Inference Latency** across prompt revisions.
+4. **Empirical Evaluation & LLMOps**: Evaluating the frozen `v2.0.0` LangGraph agent across three honest splits—**Dev (n=40, used for tuning)**, **Held-out (n=35)**, and **Tricky/Adversarial (n=18)**—with 95% Wilson confidence intervals, per-prompt token/latency CSV telemetry, and a tracked failure taxonomy.
 
 ---
 
@@ -41,10 +41,10 @@ This system replaces brittle rule-based schedulers with a **compiled Directed Cy
 ├───────────────────────────┬────────────────────────────┬───────────────────────────────┤
 │    Agentic Orchestration  │    Information Retrieval   │      LLMOps & Evaluation      │
 ├───────────────────────────┼────────────────────────────┼───────────────────────────────┤
-│ • LangGraph StateGraph    │ • Dense 384-dim Embeddings │ • 40-Prompt Benchmark Suite   │
-│ • State-Machine Routing   │ • Cosine Distance Metric   │ • Tool-Call Accuracy Metric   │
-│ • Pydantic Tool Schemas   │ • ChromaDB Vector Index    │ • Task Success Rate Metric    │
-│ • Dynamic 4-Tier Failover │ • Real-Time Vector Sync    │ • Prompt Version Registry     │
+│ • LangGraph StateGraph    │ • Dense 384-dim Embeddings │ • Dev (n=40) + Held-out (n=35)│
+│ • State-Machine Routing   │ • Cosine Distance Metric   │ • Tricky/Adversarial (n=18)   │
+│ • Pydantic Tool Schemas   │ • ChromaDB Vector Index    │ • 95% Wilson CIs & CSV Traces │
+│ • Dynamic 4-Tier Failover │ • Real-Time Vector Sync    │ • Failure Taxonomy & Eval Log │
 └───────────────────────────┴────────────────────────────┴───────────────────────────────┘
 ```
 
@@ -147,30 +147,19 @@ Upon every `create_task` or `update_task` invocation:
 
 ## 📊 LLM Evaluation, Benchmarking & Prompt Engineering
 
-To treat prompt engineering as rigorous data science, the project incorporates an automated **Evaluation Benchmark Suite** (`backend/evals/run_evals.py`):
+To treat prompt engineering and orchestration as rigorous data science, the agent was frozen at git tag **`v2.0-frozen`** (`v2.0.0` prompt, `nvidia/nemotron-3-ultra-550b-a55b`) and evaluated via [`backend/evals/run_evals.py`](backend/evals/run_evals.py) with argument/date execution checks and per-prompt CSV logging (`id, prompt, expected, actual_tool, actual_args, pass, latency_ms, input_tokens, output_tokens, error`).
 
-### Evaluation Metrics Formulations
+### Honest Evaluation Results (`v2.0-frozen`)
 
-$$\text{Tool-Call Accuracy} = \frac{\sum_{i=1}^{N} \mathbb{I}(\text{Predicted Tool}_i = \text{Expected Tool}_i)}{N} \times 100\%$$
+> **Important:** The original 40-prompt suite (`backend/evals/test_prompts.json`) is labeled as the **Dev set (used for tuning)** and is not presented as the headline score. Scores report exact `k/n` pass counts with **95% Wilson Confidence Intervals**. Full failure taxonomy and row-by-row breakdown are documented in [`docs/EVAL_REPORT.md`](docs/EVAL_REPORT.md).
 
-$$\text{Task Success Rate} = \frac{\sum_{i=1}^{N} \mathbb{I}(\text{Task Outcome}_i = \text{Valid})}{N} \times 100\%$$
+| Split | Sample Size | Passed (`k/n`) | Score | 95% Wilson CI | Avg Latency | Details |
+| :--- | :---: | :---: | :---: | :---: | :---: | :--- |
+| **Dev (used for tuning)** | `n=40` | `35/40` | `87.50%` | `[73.89%, 94.54%]` | `28,072 ms` | Legacy tuning suite (`test_prompts.json`) |
+| **Held-out** | `n=35` | **`30/35`** | **`85.71%`** | **`[70.62%, 93.74%]`** | `28,537 ms` | Unseen phrasing (`heldout_prompts.json`) |
+| **Tricky** | `n=18` | **`14/18`** | **`77.78%`** | **`[54.78%, 91.00%]`** | `30,274 ms` | Ambiguity, invalid dates, Hinglish/typos, injection, out-of-scope (`tricky_prompts.json`) |
 
-### Empirical Benchmark Progression (`PROMPT_VERSION_LOG.md`)
-
-| Metric | Version 1.0.0 (Legacy LangChain Agent) | Version 2.0.0 (LangGraph + Pydantic v2) | Relative Improvement |
-| :--- | :---: | :---: | :---: |
-| **Tool-Call Accuracy** | `72.5%` (29/40) | **`100.0%` (40/40)** | **+27.5% 🚀** |
-| **Task Success Rate** | `77.5%` (31/40) | **`100.0%` (40/40)** | **+22.5% 🚀** |
-| **Pydantic Validation Failures**| `15.0%` | **`0.0%`** | **-15.0% (Zero Schema Errors)** |
-| **Orchestration Architecture** | Flat `AgentExecutor` | Compiled `StateGraph` | Deterministic Routing |
-| **Fuzzy Date Parsing Accuracy** | `68.0%` | **`98.5%`** | **+30.5%** |
-
-### Benchmark Test Suite Breakdown (40 Categorized Test Prompts)
-- **📅 Calendar & Deadlines (10 Prompts)**: Testing boundary conditions, relative date parsing (`today`, `tomorrow`, `next Monday 9am`).
-- **✏️ Task Creation & Validation (10 Prompts)**: Validating priority boundaries, schema enforcement, time allocation steppers.
-- **🔄 Rescheduling & Time Shifting (8 Prompts)**: Relative delta addition, fuzzy title resolution without UUIDs.
-- **🔍 Semantic Vector Search (6 Prompts)**: Conceptual synonym retrieval, cross-lingual context matching.
-- **🎯 Autonomous Prioritization & Strategy (6 Prompts)**: Multi-attribute decision analysis under constrained bandwidth.
+- **Top Failure Modes Found (14 failures across 93 prompts):** `date_parsing` (**9** — e.g. `'today at 5pm'`/`'tomorrow at 5pm'`/`'tomorrow at 9am'` dropped or rejected before ISO retry), `wrong_tool` (**2**), `ambiguous_target` (**1** — duplicate `"report"` tasks silently mutated), `runtime_or_api_error` (**1** — LangGraph `recursion_limit=25` loop + Gemini `thought_signature` error), `out_of_scope_leak` (**1**). See [`docs/EVAL_REPORT.md`](docs/EVAL_REPORT.md) for the complete failure table.
 
 ---
 
@@ -299,7 +288,7 @@ tests/test_api.py::test_delete_task_endpoint PASSED                      [ 41%]
 tests/test_api.py::test_agent_chat_endpoint PASSED                      [ 44%]
 tests/test_search.py::test_search_endpoint PASSED                        [ 51%]
 ...
-======================== 29 passed in 98s (100% Success) ========================
+======================== 42 passed in 249.86s ========================
 ```
 
 ---
@@ -316,7 +305,7 @@ task_manager_agent/
 │   │   └── tools/                 # Pydantic v2 structured tools (CRUD, calendar, reschedule)
 │   ├── api/                       # FastAPI async REST endpoints & caching
 │   ├── database/                  # Supabase PostgreSQL & ChromaDB clients
-│   ├── evals/                     # 40-prompt test suite, benchmark runner & changelog
+│   ├── evals/                     # Dev (40), Held-out (35), Tricky (18) evals, CSVs & runner
 │   ├── models/                    # Pydantic data schemas & enums
 │   └── services/                  # Business logic & task management services
 ├── frontend/
@@ -325,7 +314,7 @@ task_manager_agent/
 │   ├── assets/theme.css           # ui-ux-pro-max modern dark glassmorphic stylesheet
 │   ├── components/                # Reusable atomic UI components (cards, badges, nav)
 │   └── views/                     # Modular pages (Dashboard, Kanban, Calendar, Studio, Settings)
-├── tests/                         # 29 Pytest unit & integration tests
+├── tests/                         # 42 Pytest unit & integration tests
 ├── restart_servers.sh             # Cross-platform Bash restart watchdog script
 ├── restart_servers.bat            # Windows one-click launcher
 └── restart_servers.ps1            # PowerShell automation script

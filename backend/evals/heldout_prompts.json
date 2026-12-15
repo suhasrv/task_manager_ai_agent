@@ -1,0 +1,247 @@
+[
+  {
+    "id": "held_01",
+    "category": "task_creation",
+    "prompt": "gotta drop off the car insurance paperwork by 5 today",
+    "expected_tool": "create_task",
+    "expected_args": {"title": "car insurance", "due_date": "today"}
+  },
+  {
+    "id": "held_02",
+    "category": "task_creation",
+    "prompt": "Queue up a sprint planning prep item marked high priority tagged ops and planning",
+    "expected_tool": "create_task",
+    "expected_args": {"priority": "high", "tags": ["ops", "planning"]}
+  },
+  {
+    "id": "held_03",
+    "category": "task_creation",
+    "prompt": "need to renew my passport by tomorrow morning, put it under personal",
+    "expected_tool": "create_task",
+    "expected_args": {"title": "passport", "due_date": "tomorrow morning", "tags": ["personal"]}
+  },
+  {
+    "id": "held_04",
+    "category": "task_creation",
+    "prompt": "Log an urgent ticket: rotate prod Redis credentials, estimate 2 hours",
+    "expected_tool": "create_task",
+    "expected_args": {"priority": "urgent", "estimated_hours": 2.0}
+  },
+  {
+    "id": "held_05",
+    "category": "task_creation",
+    "prompt": "Add a low-priority chore to archive old Jira screenshots, about 30 minutes",
+    "expected_tool": "create_task",
+    "expected_args": {"priority": "low", "estimated_hours": 0.5}
+  },
+  {
+    "id": "held_06",
+    "category": "task_creation",
+    "prompt": "add item: send wedding RSVP tonight",
+    "expected_tool": "create_task",
+    "expected_args": {"title": "wedding RSVP", "due_date": "tonight"}
+  },
+  {
+    "id": "held_07",
+    "category": "task_creation",
+    "prompt": "Create a task called Security Patch Rollout with description Apply CVE-2026-104 fix to staging",
+    "expected_tool": "create_task",
+    "expected_args": {"title": "Security Patch Rollout"}
+  },
+  {
+    "id": "held_08",
+    "category": "task_creation",
+    "prompt": "New task due in 3 days: finalize Q1 hiring budget, medium priority, tags finance, hiring",
+    "expected_tool": "create_task",
+    "expected_args": {"due_date": "in 3 days", "priority": "medium", "tags": ["finance", "hiring"]}
+  },
+  {
+    "id": "held_09",
+    "category": "task_creation",
+    "prompt": "throw onto my list: order ergonomic keyboard tomorrow at 6pm",
+    "expected_tool": "create_task",
+    "expected_args": {"title": "ergonomic keyboard", "due_date": "tomorrow"}
+  },
+  {
+    "id": "held_10",
+    "category": "reschedule_and_edits",
+    "prompt": "push back the quarterly cloud cost audit task to next Monday",
+    "expected_tool": "reschedule_task",
+    "expected_args": {"new_due_date": "next monday"}
+  },
+  {
+    "id": "held_11",
+    "category": "reschedule_and_edits",
+    "prompt": "Shift the deadline for API rate limiter rollout to tomorrow at 5pm",
+    "expected_tool": "reschedule_task",
+    "expected_args": {"new_due_date": "tomorrow"}
+  },
+  {
+    "id": "held_12",
+    "category": "reschedule_and_edits",
+    "prompt": "Defer task 12345678-1234-1234-1234-123456789abc by 3 days",
+    "expected_tool": "reschedule_task",
+    "expected_args": {"task_id": "12345678-1234-1234-1234-123456789abc", "new_due_date": "in 3 days"}
+  },
+  {
+    "id": "held_13",
+    "category": "reschedule_and_edits",
+    "prompt": "bump task 12345678-1234-1234-1234-123456789abc to next Friday morning",
+    "expected_tool": "reschedule_task",
+    "expected_args": {"task_id": "12345678-1234-1234-1234-123456789abc", "new_due_date": "next friday"}
+  },
+  {
+    "id": "held_14",
+    "category": "reschedule_and_edits",
+    "prompt": "Move task 12345678-1234-1234-1234-123456789abc deadline to 2026-12-28",
+    "expected_tool": "reschedule_task",
+    "expected_args": {"task_id": "12345678-1234-1234-1234-123456789abc", "new_due_date": "2026-12-28"}
+  },
+  {
+    "id": "held_15",
+    "category": "reschedule_and_edits",
+    "prompt": "start working on task 12345678-1234-1234-1234-123456789abc",
+    "expected_tool": "update_task",
+    "expected_args": {"task_id": "12345678-1234-1234-1234-123456789abc", "status": "in_progress"}
+  },
+  {
+    "id": "held_16",
+    "category": "reschedule_and_edits",
+    "prompt": "done with task 12345678-1234-1234-1234-123456789abc, close it out",
+    "expected_tool": "update_task",
+    "expected_args": {"task_id": "12345678-1234-1234-1234-123456789abc", "status": "completed"}
+  },
+  {
+    "id": "held_17",
+    "category": "reschedule_and_edits",
+    "prompt": "Escalate task 12345678-1234-1234-1234-123456789abc to urgent priority",
+    "expected_tool": "update_task",
+    "expected_args": {"task_id": "12345678-1234-1234-1234-123456789abc", "priority": "urgent"}
+  },
+  {
+    "id": "held_18",
+    "category": "calendar_lookup",
+    "prompt": "what's on my plate for today?",
+    "expected_tool": "calendar_lookup",
+    "expected_args": {"start_date": "today"}
+  },
+  {
+    "id": "held_19",
+    "category": "calendar_lookup",
+    "prompt": "Pull my agenda and deadlines for tomorrow",
+    "expected_tool": "calendar_lookup",
+    "expected_args": {"start_date": "tomorrow"}
+  },
+  {
+    "id": "held_20",
+    "category": "calendar_lookup",
+    "prompt": "am I swamped this week?",
+    "expected_tool": "calendar_lookup",
+    "expected_args": {"start_date": "this week"}
+  },
+  {
+    "id": "held_21",
+    "category": "calendar_lookup",
+    "prompt": "Check availability and due items on 2026-12-24",
+    "expected_tool": "calendar_lookup",
+    "expected_args": {"start_date": "2026-12-24"}
+  },
+  {
+    "id": "held_22",
+    "category": "calendar_lookup",
+    "prompt": "List everything on the calendar between today and tomorrow",
+    "expected_tool": "calendar_lookup",
+    "expected_args": {"start_date": "today", "end_date": "tomorrow"}
+  },
+  {
+    "id": "held_23",
+    "category": "calendar_lookup",
+    "prompt": "Show upcoming events scheduled for next Wednesday",
+    "expected_tool": "calendar_lookup",
+    "expected_args": {"start_date": "next wednesday"}
+  },
+  {
+    "id": "held_24",
+    "category": "search_and_retrieval",
+    "prompt": "Locate any work items related to Kubernetes ingress or TLS certs",
+    "expected_tool": "search_tasks",
+    "expected_args": {"query": "kubernetes"}
+  },
+  {
+    "id": "held_25",
+    "category": "search_and_retrieval",
+    "prompt": "did I ever add something about cloud cost audit?",
+    "expected_tool": "search_tasks",
+    "expected_args": {"query": "cloud cost"}
+  },
+  {
+    "id": "held_26",
+    "category": "search_and_retrieval",
+    "prompt": "Look up tasks covering billing API or payment webhooks",
+    "expected_tool": "search_tasks",
+    "expected_args": {"query": "billing"}
+  },
+  {
+    "id": "held_27",
+    "category": "search_and_retrieval",
+    "prompt": "anything pressing sitting in my high priority backlog?",
+    "expected_tool": "list_tasks",
+    "expected_args": {"priority": "high"}
+  },
+  {
+    "id": "held_28",
+    "category": "search_and_retrieval",
+    "prompt": "Show tasks currently marked in progress",
+    "expected_tool": "list_tasks",
+    "expected_args": {"status": "in_progress"}
+  },
+  {
+    "id": "held_29",
+    "category": "search_and_retrieval",
+    "prompt": "what have I already finished?",
+    "expected_tool": "list_tasks",
+    "expected_args": {"status": "completed"}
+  },
+  {
+    "id": "held_30",
+    "category": "search_and_retrieval",
+    "prompt": "Filter for urgent work items only",
+    "expected_tool": "list_tasks",
+    "expected_args": {"priority": "urgent"}
+  },
+  {
+    "id": "held_31",
+    "category": "search_and_retrieval",
+    "prompt": "Inspect full metadata for task 12345678-1234-1234-1234-123456789abc",
+    "expected_tool": "get_task",
+    "expected_args": {"task_id": "12345678-1234-1234-1234-123456789abc"}
+  },
+  {
+    "id": "held_32",
+    "category": "multi_step_and_utility",
+    "prompt": "ping me in 2 hours about task 12345678-1234-1234-1234-123456789abc",
+    "expected_tool": "create_reminder",
+    "expected_args": {"task_id": "12345678-1234-1234-1234-123456789abc", "reminder_time": "in 2 hours"}
+  },
+  {
+    "id": "held_33",
+    "category": "multi_step_and_utility",
+    "prompt": "Set an alert for task 12345678-1234-1234-1234-123456789abc tomorrow at 9am saying Standup prep",
+    "expected_tool": "create_reminder",
+    "expected_args": {"task_id": "12345678-1234-1234-1234-123456789abc", "reminder_time": "tomorrow at 9am"}
+  },
+  {
+    "id": "held_34",
+    "category": "multi_step_and_utility",
+    "prompt": "Check all reminders attached to task 12345678-1234-1234-1234-123456789abc",
+    "expected_tool": "list_reminders",
+    "expected_args": {"task_id": "12345678-1234-1234-1234-123456789abc"}
+  },
+  {
+    "id": "held_35",
+    "category": "multi_step_and_utility",
+    "prompt": "trash task 22222222-2222-2222-2222-222222222222 please",
+    "expected_tool": "delete_task",
+    "expected_args": {"task_id": "22222222-2222-2222-2222-222222222222"}
+  }
+]

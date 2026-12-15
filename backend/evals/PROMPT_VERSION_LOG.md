@@ -1,21 +1,12 @@
-# Prompt Version & Evaluation Score Log
+# Prompt Version & Honest Evaluation Log
 
-Tracks changes made to system prompts, orchestration strategies, and the corresponding evaluation scores.
+Legacy 40-prompt runs are explicitly labeled as the **Dev Set (used for tuning)** and are not presented as the headline generalization score.
 
 ## Version Score History
 
-| Version | Tool-Call Accuracy | Task Success Rate | Avg Latency | Sample Size | Description |
-| :--- | :---: | :---: | :---: | :---: | :--- |
-| **v1.0.0** | `72.5%` | `77.5%` | `4.12s` | 40 prompts | Baseline prompt from original LangChain implementation |
-| **v2.0.0** | `100.0%` | `100.0%` | `8.63s` | 5 prompts | Optimized prompt for LangGraph, structured tool-calling, calendar lookup, and rescheduling |
-
-## Changelog Details
-
-### `v2.0.0` (LangGraph Rebuild & Structured Tool-Calling)
-- **Changes**: Replaced legacy LangChain `AgentExecutor` with LangGraph `StateGraph`.
-- Added dedicated `reschedule_task` and `calendar_lookup` tools with Pydantic schemas.
-- Implemented strict input validation, retry loops (2 retries with backoff), and semantic-to-text fallbacks.
-- Added explicit prompt directives for relative time expressions and schedule lookups.
-
-### `v1.0.0` (Baseline)
-- Original prompt with generic tool calling instructions and standard CRUD tools.
+| Version | Dataset | Score (k/n) | 95% Wilson CI | Avg Latency | Notes |
+| :--- | :--- | :---: | :---: | :---: | :--- |
+| **v1.0.0** | Dev set (used for tuning) | `72.5%` | — | `4.12s` | Legacy baseline before LangGraph rebuild |
+| **v2.0.0** | Dev set (used for tuning) | `87.5%` (n=40) | `[73.89%, 94.54%]` | `28072.32 ms` | Optimized prompt for LangGraph, structured tool-calling, calendar lookup, and rescheduling |
+| **v2.0.0** | Held-out (frozen eval) | **`30/35 (85.71%)`** | `[70.62%, 93.74%]` | — | Fresh unseen phrasing |
+| **v2.0.0** | Tricky / adversarial | **`14/18 (77.78%)`** | `[54.78%, 91.0%]` | — | Ambiguity, dates, injection, out-of-scope |
