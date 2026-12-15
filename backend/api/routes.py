@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException, Query, Body, Response
+from fastapi import APIRouter, HTTPException, Query, Body, Response, Request
 from typing import List, Optional
 from datetime import datetime
 from functools import lru_cache
@@ -8,6 +8,13 @@ from backend.models.schemas import (
 from backend.config import get_settings
 from backend.services.task_service import TaskService
 from backend.agents.task_agent import TaskManagerAgent
+from backend.utils.app_logger import (
+    record_event,
+    read_events,
+    clear_events,
+    extract_failure_location,
+    format_traceback,
+)
 from loguru import logger
 
 router = APIRouter(prefix="/api/v1", tags=["tasks"])
@@ -134,23 +141,36 @@ async def delete_task(task_id: str, response: Response):
 # ============================================================================
 
 @router.post("/agent/chat")
-async def agent_chat(request: dict = Body(...)):
+async def agent_chat(http_request: Request, request: dict = Body(...)):
     """Chat with the AI Task Manager Agent"""
+    req_id = getattr(http_request.state, "request_id", None)
+    ui_source = getattr(http_request.state, "ui_source", "agent_chat")
     try:
         message = request.get("message", "")
         if not message:
             raise HTTPException(status_code=400, detail="Message is required")
         
-        # Get conversation history if provided
         conversation_history = request.get("history", [])
         
         agent = get_agent()
         result = await agent.process_user_input(message, conversation_history=conversation_history)
         
-        # Ensure we always return a proper response
         if result.get("status") == "error":
-            logger.error(f"Agent error: {result.get('error')}")
-            # Still return the result, but with proper status code
+            err_detail = result.get("error") or result.get("output") or "Unknown agent failure"
+            record_event(
+                layer="backend",
+                level="ERROR",
+                event="agent_execution_error",
+                message=f"Agent execution returned error: {err_detail}",
+                request_id=req_id,
+                method="POST",
+                endpoint="/api/v1/agent/chat",
+                status_code=200,
+                source=ui_source,
+                location="backend/agents/task_agent.py:process_user_input",
+                error_type="AgentError",
+                detail={"prompt_preview": message[:160], "result": result},
+            )
             return result
         
         return result
@@ -158,11 +178,27 @@ async def agent_chat(request: dict = Body(...)):
         raise
     except Exception as e:
         error_msg = str(e)
-        logger.error(f"Error in agent chat endpoint: {error_msg}")
-        logger.exception("Full traceback:")
+        location = extract_failure_location(e)
+        record_event(
+            layer="backend",
+            level="ERROR",
+            event="agent_chat_exception",
+            message=f"Agent endpoint crashed: {error_msg}",
+            request_id=req_id,
+            method="POST",
+            endpoint="/api/v1/agent/chat",
+            status_code=500,
+            source=ui_source,
+            location=location,
+            error_type=type(e).__name__,
+            detail=error_msg,
+            tb=format_traceback(e),
+        )
         return {
             "status": "error",
             "error": error_msg,
+            "where": location,
+            "request_id": req_id,
             "output": f"I encountered an error processing your request: {error_msg}",
             "timestamp": datetime.now().isoformat()
         }
@@ -183,13 +219,15 @@ async def get_next_task():
 
 @router.get("/agent/prompt-version")
 async def get_prompt_version():
-    """Get current agent prompt version and available versions"""
+    """Get current agent prompt version, active model, and available versions"""
     from backend.agents.prompts.registry import PromptRegistry
     agent = get_agent()
+    active_model = getattr(agent.settings, "NVIDIA_MODEL", None) or agent.settings.LLM_MODEL
     return {
         "active_version": agent.prompt_version,
         "available_versions": PromptRegistry.list_versions(),
-        "orchestration": "LangGraph StateGraph"
+        "orchestration": "LangGraph StateGraph",
+        "model": active_model,
     }
 
 @router.get("/agent/eval-summary")
@@ -212,9 +250,8 @@ async def get_eval_summary():
 
 @router.get("/search")
 async def search_tasks(q: str = Query(..., min_length=1)):
-    """Semantic search for tasks"""
-    results = task_service.search_tasks(q)
-    return {"results": results}
+    """Semantic search for tasks with stale embedding pruning and hydrated task records"""
+    return await task_service.search_tasks_with_sync(q)
 
 # ============================================================================
 # HEALTH CHECK
@@ -228,3 +265,23 @@ async def health_check():
         "timestamp": datetime.now().isoformat(),
         "version": "1.0.0"
     }
+
+# ============================================================================
+# SYSTEM LOGS & DIAGNOSTICS ENDPOINTS
+# ============================================================================
+
+@router.get("/logs")
+async def get_system_logs(
+    layer: Optional[str] = Query(None, description="Filter by layer: backend or frontend"),
+    level: Optional[str] = Query(None, description="Filter by severity: INFO, WARNING, ERROR"),
+    search: Optional[str] = Query(None, description="Search substring in endpoint, message, or request_id"),
+    limit: int = Query(100, ge=1, le=500)
+):
+    """Retrieve structured backend and frontend endpoint logs for diagnostics."""
+    return read_events(layer=layer, level=level, search=search, limit=limit)
+
+@router.delete("/logs")
+async def purge_system_logs():
+    """Clear structured event log and log files."""
+    cleared = clear_events()
+    return {"cleared": cleared}

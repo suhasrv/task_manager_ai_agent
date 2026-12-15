@@ -2,32 +2,15 @@ from langchain_core.tools import StructuredTool, tool
 from pydantic import BaseModel, Field, field_validator
 from typing import Optional, List, Dict, Any
 from datetime import datetime, timedelta
-import asyncio
 import re
 from backend.database.client import DatabaseManager
 from backend.models.schemas import TaskCreate, TaskPriority, TaskUpdate
 from backend.services.task_service import TaskService
+from backend.utils.async_helper import run_async
 from loguru import logger
 
 db_manager = DatabaseManager()
 task_service = TaskService()
-
-def run_async(coro):
-    """Helper to run async code from sync context safely"""
-    try:
-        try:
-            loop = asyncio.get_running_loop()
-        except RuntimeError:
-            loop = None
-
-        if loop and loop.is_running():
-            import nest_asyncio
-            nest_asyncio.apply()
-            return loop.run_until_complete(coro)
-        else:
-            return loop.run_until_complete(coro)
-    except RuntimeError:
-        return asyncio.run(coro)
 
 def clean_uuid_str(v: str) -> str:
     """Helper to extract clean UUID from formatted text"""

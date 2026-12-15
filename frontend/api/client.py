@@ -1,12 +1,32 @@
 import os
-import httpx
+import time
 from typing import List, Dict, Any, Optional
-from loguru import logger
+import httpx
+import streamlit as st
+
+from backend.utils.app_logger import (
+    setup_logging,
+    record_event,
+    read_events,
+    clear_events,
+    generate_request_id,
+    extract_failure_location,
+    format_traceback,
+)
+
+
+def _current_ui_view() -> str:
+    """Safely read active Streamlit view name for endpoint caller attribution."""
+    try:
+        return str(st.session_state.get("active_page", "AppShell"))
+    except Exception:
+        return "APIClient"
+
 
 class APIClient:
     """
     Robust HTTP API Client connecting the Streamlit frontend to the FastAPI backend.
-    Includes connection pooling, error resilience, and standardized return formats.
+    Includes connection pooling, end-to-end X-Request-ID tracing, and structured error telemetry.
     """
     _instance = None
 
@@ -19,24 +39,186 @@ class APIClient:
     def __init__(self, base_url: Optional[str] = None):
         if getattr(self, "_initialized", False):
             return
-        
+
+        setup_logging(layer="frontend", level="INFO")
         env_url = os.getenv("API_URL", "http://127.0.0.1:8000/api/v1")
         self.base_url = (base_url or env_url).rstrip("/")
-        
-        # Connection pooled client
+
         self._client = httpx.Client(
             timeout=15.0,
-            limits=httpx.Limits(max_keepalive_connections=10, max_connections=20)
+            limits=httpx.Limits(max_keepalive_connections=10, max_connections=20),
         )
+        self._last_health_state: Optional[bool] = None
+        self.last_error: Optional[Dict[str, Any]] = None
         self._initialized = True
-        logger.info(f"Frontend APIClient initialized pointing to: {self.base_url}")
+
+        record_event(
+            layer="frontend",
+            level="INFO",
+            event="client_init",
+            message=f"Frontend APIClient initialized pointing to {self.base_url}",
+            source="APIClient.__init__",
+            location="frontend/api/client.py",
+        )
+
+    def _request(
+        self,
+        method: str,
+        endpoint: str,
+        action: str,
+        *,
+        return_on_error: Any = None,
+        raise_on_error: bool = False,
+        suppress_404: bool = False,
+        silent_success: bool = False,
+        **kwargs,
+    ) -> Any:
+        """
+        Unified HTTP request wrapper capturing WHEN, WHERE, and WHAT happened
+        across every frontend-to-backend API call.
+        """
+        req_id = generate_request_id()
+        ui_view = _current_ui_view()
+        ui_source = f"{ui_view} -> APIClient.{action}"
+        url = f"{self.base_url}{endpoint}"
+
+        headers = dict(kwargs.pop("headers", {}) or {})
+        headers["X-Request-ID"] = req_id
+        headers["X-UI-Source"] = ui_source
+
+        t0 = time.time()
+        try:
+            res = self._client.request(method, url, headers=headers, **kwargs)
+            dur_ms = (time.time() - t0) * 1000
+
+            if suppress_404 and res.status_code == 404:
+                return None
+
+            if res.status_code >= 400:
+                detail_payload: Any = res.text[:500]
+                backend_where = ""
+                try:
+                    parsed = res.json()
+                    detail_payload = parsed.get("detail", parsed)
+                    backend_where = parsed.get("where", "")
+                except Exception:
+                    pass
+
+                lvl = "ERROR" if res.status_code >= 500 else "WARNING"
+                err_record = record_event(
+                    layer="frontend",
+                    level=lvl,
+                    event="api_http_error",
+                    message=f"{method} {endpoint} returned HTTP {res.status_code}: {detail_payload}",
+                    request_id=req_id,
+                    method=method,
+                    endpoint=endpoint,
+                    status_code=res.status_code,
+                    duration_ms=dur_ms,
+                    source=ui_source,
+                    location=backend_where or "frontend/api/client.py:_request",
+                    error_type=f"HTTP_{res.status_code}",
+                    detail=detail_payload,
+                )
+                self.last_error = err_record
+                res.raise_for_status()
+
+            if not silent_success:
+                lvl = "WARNING" if dur_ms >= 1500 else "INFO"
+                evt = "slow_api_call" if dur_ms >= 1500 else "api_call"
+                record_event(
+                    layer="frontend",
+                    level=lvl,
+                    event=evt,
+                    message=f"{method} {endpoint} succeeded (HTTP {res.status_code})",
+                    request_id=req_id,
+                    method=method,
+                    endpoint=endpoint,
+                    status_code=res.status_code,
+                    duration_ms=dur_ms,
+                    source=ui_source,
+                    location="frontend/api/client.py:_request",
+                )
+
+            if res.status_code == 204 or not res.text:
+                return True if method.upper() == "DELETE" else return_on_error
+            return res.json()
+
+        except httpx.HTTPStatusError:
+            if raise_on_error:
+                raise
+            return return_on_error
+        except Exception as exc:
+            dur_ms = (time.time() - t0) * 1000
+            loc = extract_failure_location(exc)
+            err_record = record_event(
+                layer="frontend",
+                level="ERROR",
+                event="api_network_error",
+                message=f"{method} {endpoint} failed ({type(exc).__name__}): {exc}",
+                request_id=req_id,
+                method=method,
+                endpoint=endpoint,
+                duration_ms=dur_ms,
+                source=ui_source,
+                location=loc,
+                error_type=type(exc).__name__,
+                detail=str(exc),
+                tb=format_traceback(exc),
+            )
+            self.last_error = err_record
+            if raise_on_error:
+                raise
+            return return_on_error
 
     def check_health(self) -> bool:
-        """Check if backend is healthy and responding"""
+        """Check if backend is healthy; logs only connectivity state transitions."""
+        t0 = time.time()
         try:
             res = self._client.get(f"{self.base_url}/health", timeout=3.0)
-            return res.status_code == 200
-        except Exception:
+            healthy = res.status_code == 200
+            if self._last_health_state is False and healthy:
+                record_event(
+                    layer="frontend",
+                    level="INFO",
+                    event="backend_recovered",
+                    message="Backend connectivity restored on /health",
+                    method="GET",
+                    endpoint="/health",
+                    status_code=res.status_code,
+                    duration_ms=(time.time() - t0) * 1000,
+                    source=f"{_current_ui_view()} -> APIClient.check_health",
+                )
+            elif not healthy and self._last_health_state is not False:
+                record_event(
+                    layer="frontend",
+                    level="ERROR",
+                    event="backend_unhealthy",
+                    message=f"Backend health check returned HTTP {res.status_code}",
+                    method="GET",
+                    endpoint="/health",
+                    status_code=res.status_code,
+                    duration_ms=(time.time() - t0) * 1000,
+                    source=f"{_current_ui_view()} -> APIClient.check_health",
+                )
+            self._last_health_state = healthy
+            return healthy
+        except Exception as exc:
+            if self._last_health_state is not False:
+                record_event(
+                    layer="frontend",
+                    level="ERROR",
+                    event="backend_unreachable",
+                    message=f"Backend unreachable at {self.base_url}/health ({type(exc).__name__})",
+                    method="GET",
+                    endpoint="/health",
+                    duration_ms=(time.time() - t0) * 1000,
+                    source=f"{_current_ui_view()} -> APIClient.check_health",
+                    location=extract_failure_location(exc),
+                    error_type=type(exc).__name__,
+                    detail=str(exc),
+                )
+            self._last_health_state = False
             return False
 
     def list_tasks(
@@ -44,57 +226,65 @@ class APIClient:
         status: Optional[str] = None,
         priority: Optional[str] = None,
         limit: int = 100,
-        offset: int = 0
+        offset: int = 0,
     ) -> List[Dict[str, Any]]:
-        """List tasks with optional status and priority filtering"""
-        params = {"limit": limit, "offset": offset}
+        """List tasks with optional status and priority filtering."""
+        params: Dict[str, Any] = {"limit": limit, "offset": offset}
         if status and status.lower() != "all":
             params["status"] = status.lower()
         if priority and priority.lower() != "all":
             params["priority"] = priority.lower()
 
-        try:
-            res = self._client.get(f"{self.base_url}/tasks", params=params)
-            res.raise_for_status()
-            return res.json() if res.text else []
-        except Exception as e:
-            logger.error(f"Error in list_tasks: {e}")
-            return []
+        data = self._request(
+            "GET",
+            "/tasks",
+            "list_tasks",
+            params=params,
+            return_on_error=[],
+            silent_success=True,
+        )
+        return data if isinstance(data, list) else []
 
     def get_task(self, task_id: str) -> Optional[Dict[str, Any]]:
-        """Get a single task by ID"""
-        try:
-            res = self._client.get(f"{self.base_url}/tasks/{task_id}")
-            res.raise_for_status()
-            return res.json()
-        except Exception as e:
-            logger.error(f"Error fetching task {task_id}: {e}")
-            return None
+        """Get a single task by ID."""
+        return self._request(
+            "GET",
+            f"/tasks/{task_id}",
+            "get_task",
+            return_on_error=None,
+            suppress_404=True,
+        )
 
     def create_task(self, task_data: Dict[str, Any]) -> Dict[str, Any]:
-        """Create a new task"""
-        res = self._client.post(f"{self.base_url}/tasks", json=task_data)
-        res.raise_for_status()
-        return res.json()
+        """Create a new task."""
+        return self._request(
+            "POST",
+            "/tasks",
+            "create_task",
+            json=task_data,
+            raise_on_error=True,
+            return_on_error={},
+        )
 
     def update_task(self, task_id: str, updates: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-        """Update task fields"""
-        try:
-            res = self._client.patch(f"{self.base_url}/tasks/{task_id}", json=updates)
-            res.raise_for_status()
-            return res.json()
-        except Exception as e:
-            logger.error(f"Error updating task {task_id}: {e}")
-            return None
+        """Update task fields."""
+        return self._request(
+            "PATCH",
+            f"/tasks/{task_id}",
+            "update_task",
+            json=updates,
+            return_on_error=None,
+        )
 
     def delete_task(self, task_id: str) -> bool:
-        """Delete a task by ID"""
-        try:
-            res = self._client.delete(f"{self.base_url}/tasks/{task_id}")
-            return res.status_code in [200, 204]
-        except Exception as e:
-            logger.error(f"Error deleting task {task_id}: {e}")
-            return False
+        """Delete a task by ID."""
+        res = self._request(
+            "DELETE",
+            f"/tasks/{task_id}",
+            "delete_task",
+            return_on_error=False,
+        )
+        return bool(res)
 
     def delete_tasks(self, task_ids: List[str]) -> int:
         """Batch delete multiple tasks by ID. Returns count of successfully deleted tasks."""
@@ -107,66 +297,115 @@ class APIClient:
     def agent_chat(
         self,
         message: str,
-        history: Optional[List[Dict[str, str]]] = None
+        history: Optional[List[Dict[str, str]]] = None,
     ) -> Dict[str, Any]:
-        """Chat with the LangGraph AI Task Manager Agent"""
-        payload = {"message": message}
+        """Chat with the LangGraph AI Task Manager Agent."""
+        payload: Dict[str, Any] = {"message": message}
         if history:
             payload["history"] = history
-        try:
-            res = self._client.post(f"{self.base_url}/agent/chat", json=payload, timeout=60.0)
-            res.raise_for_status()
-            return res.json()
-        except Exception as e:
-            logger.error(f"Agent chat error: {e}")
+        resp = self._request(
+            "POST",
+            "/agent/chat",
+            "agent_chat",
+            json=payload,
+            timeout=180.0,
+            return_on_error=None,
+        )
+        if resp is None:
+            err_msg = (self.last_error or {}).get("what", {}).get("message", "Could not reach AI Agent")
             return {
                 "status": "error",
-                "error": str(e),
-                "output": f"Could not reach AI Agent: {str(e)}"
+                "error": err_msg,
+                "output": f"Could not reach AI Agent: {err_msg}",
             }
+        return resp
 
     def search_tasks(self, query: str) -> Dict[str, Any]:
-        """Semantic search for tasks using vector embeddings"""
-        try:
-            res = self._client.get(f"{self.base_url}/search", params={"q": query})
-            res.raise_for_status()
-            return res.json()
-        except Exception as e:
-            logger.error(f"Search tasks error: {e}")
-            return {"results": {"ids": [[]]}}
+        """Semantic search for tasks using vector embeddings."""
+        resp = self._request(
+            "GET",
+            "/search",
+            "search_tasks",
+            params={"q": query},
+            return_on_error={"results": {"ids": [[]]}, "tasks": []},
+        )
+        return resp if isinstance(resp, dict) else {"results": {"ids": [[]]}, "tasks": []}
 
     def get_summary(self) -> Dict[str, Any]:
-        """Get AI-generated task workload summary"""
-        try:
-            res = self._client.get(f"{self.base_url}/agent/summary", timeout=30.0)
-            res.raise_for_status()
-            return res.json()
-        except Exception as e:
-            return {"status": "error", "output": str(e)}
+        """Get AI-generated task workload summary."""
+        return self._request(
+            "GET",
+            "/agent/summary",
+            "get_summary",
+            timeout=120.0,
+            return_on_error={"status": "error", "output": "Failed to fetch summary"},
+        )
 
     def get_next_task(self) -> Dict[str, Any]:
-        """Get AI recommendation for next priority item"""
-        try:
-            res = self._client.get(f"{self.base_url}/agent/next-task", timeout=30.0)
-            res.raise_for_status()
-            return res.json()
-        except Exception as e:
-            return {"status": "error", "output": str(e)}
+        """Get AI recommendation for next priority item."""
+        return self._request(
+            "GET",
+            "/agent/next-task",
+            "get_next_task",
+            timeout=120.0,
+            return_on_error={"status": "error", "output": "Failed to fetch next task"},
+        )
 
     def get_prompt_version(self) -> Dict[str, Any]:
-        """Get active prompt version and orchestration metadata"""
-        try:
-            res = self._client.get(f"{self.base_url}/agent/prompt-version", timeout=5.0)
-            res.raise_for_status()
-            return res.json()
-        except Exception:
-            return {"active_version": "v2.0.0", "orchestration": "LangGraph StateGraph"}
+        """Get active prompt version and orchestration metadata."""
+        return self._request(
+            "GET",
+            "/agent/prompt-version",
+            "get_prompt_version",
+            timeout=5.0,
+            silent_success=True,
+            return_on_error={"active_version": "v2.0.0", "orchestration": "LangGraph StateGraph"},
+        )
 
     def get_eval_summary(self) -> Dict[str, Any]:
-        """Get benchmark evaluation scores history"""
+        """Get benchmark evaluation scores history."""
+        return self._request(
+            "GET",
+            "/agent/eval-summary",
+            "get_eval_summary",
+            timeout=5.0,
+            silent_success=True,
+            return_on_error={"eval_history": []},
+        )
+
+    def get_logs(
+        self,
+        layer: Optional[str] = None,
+        level: Optional[str] = None,
+        search: Optional[str] = None,
+        limit: int = 100,
+    ) -> Dict[str, Any]:
+        """
+        Fetch structured logs from backend /logs API, falling back seamlessly
+        to local logs/events.jsonl when the backend service is offline.
+        """
+        params: Dict[str, Any] = {"limit": limit}
+        if layer and layer.lower() != "all":
+            params["layer"] = layer.lower()
+        if level and level.lower() != "all":
+            params["level"] = level.upper()
+        if search and search.strip():
+            params["search"] = search.strip()
+
         try:
-            res = self._client.get(f"{self.base_url}/agent/eval-summary", timeout=5.0)
-            res.raise_for_status()
-            return res.json()
+            res = self._client.get(f"{self.base_url}/logs", params=params, timeout=4.0)
+            if res.status_code == 200:
+                return res.json()
         except Exception:
-            return {"eval_history": []}
+            pass
+        return read_events(layer=layer, level=level, search=search, limit=limit)
+
+    def clear_logs(self) -> bool:
+        """Clear logs cleanly via backend endpoint or local event store."""
+        try:
+            res = self._client.delete(f"{self.base_url}/logs", timeout=4.0)
+            if res.status_code == 200:
+                return True
+        except Exception:
+            pass
+        return clear_events()

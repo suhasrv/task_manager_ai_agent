@@ -109,3 +109,36 @@ class TaskService:
         """Search tasks using semantic search"""
         return self.db_manager.chroma.search_tasks(query)
 
+    async def search_tasks_with_sync(self, query: str, n_results: int = 10) -> Dict[str, Any]:
+        """
+        Semantic vector search that verifies IDs against Supabase in one batch query,
+        prunes stale orphaned ChromaDB embeddings, and returns hydrated tasks in score order.
+        """
+        raw = self.db_manager.chroma.search_tasks(query, n_results=max(n_results * 2, 20))
+        ids_nested = raw.get("ids") or [[]]
+        candidate_ids = ids_nested[0] if ids_nested else []
+        if not candidate_ids:
+            return {"results": raw, "tasks": []}
+
+        existing_tasks = await self.db_manager.supabase.get_tasks_by_ids(candidate_ids)
+        by_id = {t["id"]: t for t in existing_tasks if "id" in t}
+
+        stale_ids = [tid for tid in candidate_ids if tid not in by_id]
+        if stale_ids:
+            logger.info(f"Pruning {len(stale_ids)} stale ChromaDB embeddings missing from Supabase")
+            self.db_manager.chroma.delete_task_embeddings(stale_ids)
+
+        keep_indices = [
+            i for i, tid in enumerate(candidate_ids) if tid in by_id
+        ][:n_results]
+
+        filtered_raw = dict(raw)
+        for field in ("ids", "documents", "metadatas", "distances"):
+            nested = raw.get(field)
+            if isinstance(nested, list) and nested and isinstance(nested[0], list):
+                seq = nested[0]
+                filtered_raw[field] = [[seq[i] for i in keep_indices if i < len(seq)]]
+
+        ordered_tasks = [by_id[candidate_ids[i]] for i in keep_indices]
+        return {"results": filtered_raw, "tasks": ordered_tasks}
+

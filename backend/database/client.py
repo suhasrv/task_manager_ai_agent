@@ -95,6 +95,15 @@ class SupabaseClient:
             "id,title,description,priority,status,due_date,estimated_hours,tags,created_at,updated_at,created_by"
         ).eq("id", task_id).execute()
         return response.data[0] if response.data else None
+
+    async def get_tasks_by_ids(self, task_ids: List[str]) -> List[Dict[str, Any]]:
+        """Batch retrieve multiple tasks by ID in a single query"""
+        if not task_ids:
+            return []
+        response = self.client.table("tasks").select(
+            "id,title,description,priority,status,due_date,estimated_hours,tags,created_at,updated_at,created_by"
+        ).in_("id", task_ids).execute()
+        return response.data or []
     
     async def list_tasks(
         self,
@@ -234,7 +243,19 @@ class ChromaDBClient:
     
     def delete_task_embedding(self, task_id: str) -> None:
         """Delete task embedding"""
-        self.collection.delete(ids=[task_id])
+        try:
+            self.collection.delete(ids=[task_id])
+        except Exception as e:
+            logger.warning(f"Failed deleting ChromaDB embedding {task_id}: {e}")
+
+    def delete_task_embeddings(self, task_ids: List[str]) -> None:
+        """Batch delete task embeddings from ChromaDB"""
+        if not task_ids:
+            return
+        try:
+            self.collection.delete(ids=task_ids)
+        except Exception as e:
+            logger.warning(f"Failed batch deleting ChromaDB embeddings: {e}")
 
 class DatabaseManager:
     """Unified database manager combining Supabase and ChromaDB"""

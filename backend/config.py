@@ -37,6 +37,8 @@ class Settings(BaseSettings):
     
     # Logging
     LOG_LEVEL: str = "INFO"
+    LOG_MAX_ENTRIES: int = 30
+    LOG_RETENTION_MINUTES: int = 30
     
     # Frontend Configuration (optional, used by frontend)
     API_URL: str = "http://localhost:8000/api/v1"

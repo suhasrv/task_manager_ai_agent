@@ -112,3 +112,66 @@ class TestTaskManagerAgent:
             else:
                 pytest.skip(f"Agent task creation failed: {e}")
 
+    @pytest.mark.asyncio
+    async def test_process_user_input_nonblocking_and_role_history(self, monkeypatch):
+        """Ensure graph execution runs off the event loop and handles {role, content} history."""
+        import time
+        from unittest.mock import MagicMock
+        from langchain_core.messages import AIMessage, HumanMessage
+
+        agent = TaskManagerAgent()
+        captured = {}
+
+        def slow_sync_graph(state):
+            captured["messages"] = state["messages"]
+            time.sleep(0.2)
+            return {
+                "messages": state["messages"] + [AIMessage(content="Non-blocking reply")],
+                "tools_called": ["list_tasks"],
+                "tool_results": [],
+            }
+
+        mock_graph = MagicMock()
+        mock_graph.invoke.side_effect = slow_sync_graph
+        monkeypatch.setattr(agent, "_get_graph_for_provider", lambda provider: mock_graph)
+        monkeypatch.setattr(agent, "_get_provider_order", lambda: ["nvidia"])
+
+        probe_ticks = []
+
+        async def concurrent_probe():
+            await asyncio.sleep(0.05)
+            probe_ticks.append("tick")
+
+        res, _ = await asyncio.gather(
+            agent.process_user_input(
+                "Follow up question",
+                conversation_history=[
+                    {"role": "user", "content": "First prompt"},
+                    {"role": "assistant", "content": "First response"},
+                ],
+            ),
+            concurrent_probe(),
+        )
+
+        assert res["status"] == "success"
+        assert res["output"] == "Non-blocking reply"
+        assert res["provider"] == "nvidia"
+        assert probe_ticks == ["tick"]
+        human_msgs = [m.content for m in captured["messages"] if isinstance(m, HumanMessage)]
+        ai_msgs = [m.content for m in captured["messages"] if isinstance(m, AIMessage)]
+        assert "First prompt" in human_msgs
+        assert "Follow up question" in human_msgs
+        assert "First response" in ai_msgs
+
+    @pytest.mark.asyncio
+    async def test_calendar_tool_works_inside_worker_thread(self):
+        """Verify tool execution works cleanly inside asyncio.to_thread without NoneType loop errors."""
+        from backend.agents.tools.calendar_tool import calendar_lookup
+
+        res = await asyncio.to_thread(
+            calendar_lookup.invoke, {"start_date": "today", "include_tasks": True}
+        )
+        assert isinstance(res, dict)
+        assert res.get("success") is True
+
+

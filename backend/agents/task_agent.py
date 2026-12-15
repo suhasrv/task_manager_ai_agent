@@ -1,3 +1,4 @@
+import asyncio
 from typing import List, Dict, Any, Optional
 from datetime import datetime
 from langchain_openai import ChatOpenAI
@@ -121,7 +122,9 @@ class TaskManagerAgent:
                     base_url=base_url,
                     api_key=self.settings.NVIDIA_API_KEY,
                     model=model,
-                    temperature=self.settings.LLM_TEMPERATURE
+                    temperature=self.settings.LLM_TEMPERATURE,
+                    request_timeout=75.0,
+                    max_retries=1,
                 )
             elif provider == "gemini" and self.settings.GOOGLE_GEMINI_API_KEY:
                 model = self.settings.LLM_MODEL if "gemini" in self.settings.LLM_MODEL.lower() else "gemini-2.5-flash"
@@ -130,7 +133,9 @@ class TaskManagerAgent:
                         return ChatGoogleGenerativeAI(
                             model=m,
                             google_api_key=self.settings.GOOGLE_GEMINI_API_KEY,
-                            temperature=self.settings.LLM_TEMPERATURE
+                            temperature=self.settings.LLM_TEMPERATURE,
+                            timeout=60.0,
+                            max_retries=1,
                         )
                     except Exception:
                         continue
@@ -139,14 +144,18 @@ class TaskManagerAgent:
                 return ChatOpenAI(
                     model=model,
                     openai_api_key=self.settings.OPENAI_API_KEY,
-                    temperature=self.settings.LLM_TEMPERATURE
+                    temperature=self.settings.LLM_TEMPERATURE,
+                    request_timeout=60.0,
+                    max_retries=1,
                 )
             elif provider == "anthropic" and self.settings.ANTHROPIC_API_KEY:
                 model = self.settings.LLM_MODEL if "claude" in self.settings.LLM_MODEL.lower() else "claude-3-5-sonnet-20241022"
                 return ChatAnthropic(
                     model=model,
                     anthropic_api_key=self.settings.ANTHROPIC_API_KEY,
-                    temperature=self.settings.LLM_TEMPERATURE
+                    temperature=self.settings.LLM_TEMPERATURE,
+                    default_request_timeout=60.0,
+                    max_retries=1,
                 )
         except Exception as e:
             logger.warning(f"Failed to create LLM for provider {provider}: {e}")
@@ -201,15 +210,22 @@ class TaskManagerAgent:
         )
         messages = [SystemMessage(content=system_text)]
 
-        # 2. Append conversation history if provided
+        # 2. Append conversation history if provided (supports {role, content} and legacy {user, assistant})
         if conversation_history:
-            for item in conversation_history[-4:]:
-                u_text = item.get("user")
-                a_text = item.get("assistant")
-                if u_text:
-                    messages.append(HumanMessage(content=u_text))
-                if a_text:
-                    messages.append(AIMessage(content=a_text))
+            for item in conversation_history[-6:]:
+                role = (item.get("role") or "").lower()
+                content = item.get("content")
+                if role == "user" and content:
+                    messages.append(HumanMessage(content=str(content)))
+                elif role == "assistant" and content:
+                    messages.append(AIMessage(content=str(content)))
+                else:
+                    u_text = item.get("user")
+                    a_text = item.get("assistant")
+                    if u_text:
+                        messages.append(HumanMessage(content=str(u_text)))
+                    if a_text:
+                        messages.append(AIMessage(content=str(a_text)))
 
         # 3. Enhanced input handling for quick affirmative follow-ups
         enhanced_input = user_input
@@ -260,8 +276,8 @@ class TaskManagerAgent:
                     "intermediate_steps": []
                 }
 
-                # Run graph
-                state_result = graph.invoke(initial_state)
+                # Run graph off the asyncio event loop so concurrent API routes never stall
+                state_result = await asyncio.to_thread(graph.invoke, initial_state)
 
                 # Extract final output
                 final_messages = state_result.get("messages", [])

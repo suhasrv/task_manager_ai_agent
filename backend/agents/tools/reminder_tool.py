@@ -3,24 +3,11 @@ from typing import Optional, Dict, Any
 from datetime import datetime, timedelta
 from backend.database.client import DatabaseManager
 from backend.utils.timezone_utils import format_datetime_ist, get_current_ist_time, IST
+from backend.utils.async_helper import run_async
 from loguru import logger
-import asyncio
 import pytz
 
 db_manager = DatabaseManager()
-
-def run_async(coro):
-    """Helper to run async code from sync context"""
-    try:
-        loop = asyncio.get_event_loop()
-        if loop.is_running():
-            import nest_asyncio
-            nest_asyncio.apply()
-            return loop.run_until_complete(coro)
-        else:
-            return loop.run_until_complete(coro)
-    except RuntimeError:
-        return asyncio.run(coro)
 
 @tool
 def create_reminder(

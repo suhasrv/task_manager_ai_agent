@@ -2,31 +2,14 @@ from langchain_core.tools import StructuredTool
 from pydantic import BaseModel, Field, field_validator
 from typing import Optional, Dict, Any
 from datetime import datetime, timedelta
-import asyncio
 import re
 from backend.services.task_service import TaskService
 from backend.database.client import DatabaseManager
+from backend.utils.async_helper import run_async
 from loguru import logger
 
 task_service = TaskService()
 db_manager = DatabaseManager()
-
-def run_async(coro):
-    """Helper to run async code from sync context safely"""
-    try:
-        try:
-            loop = asyncio.get_running_loop()
-        except RuntimeError:
-            loop = None
-
-        if loop and loop.is_running():
-            import nest_asyncio
-            nest_asyncio.apply()
-            return loop.run_until_complete(coro)
-        else:
-            return asyncio.run(coro)
-    except RuntimeError:
-        return asyncio.run(coro)
 
 class RescheduleTaskInput(BaseModel):
     """Input schema for rescheduling a task"""
