@@ -146,19 +146,19 @@ Upon every `create_task` or `update_task` invocation:
 
 ## 📊 LLM Evaluation, Benchmarking & Prompt Engineering
 
-To treat prompt engineering and orchestration as rigorous data science, the agent was frozen at git tag **`v2.0-frozen`** (`v2.0.0` prompt, `nvidia/nemotron-3-ultra-550b-a55b`) and evaluated via [`backend/evals/run_evals.py`](backend/evals/run_evals.py) with argument/date execution checks and per-prompt CSV logging (`id, prompt, expected, actual_tool, actual_args, pass, latency_ms, input_tokens, output_tokens, error`).
+To treat prompt engineering and orchestration as rigorous data science, all three NVIDIA NIM agent tiers were frozen at git tag **`v2.1-frozen`** (after historical baseline **`v2.0-frozen`**) using `v2.0.0` prompt (`SYSTEM_PROMPT_V2`) and evaluated cleanly in isolation (`--tier` pinning via [`backend/evals/run_evals.py`](backend/evals/run_evals.py)) with per-prompt 10-column CSV telemetry (`id, prompt, expected, actual_tool, actual_args, pass, latency_ms, input_tokens, output_tokens, error`).
 
-### Honest Evaluation Results (`v2.0-frozen`)
+### Honest Multi-Agent Evaluation Results (`v2.1-frozen` — 279 Total Runs)
 
-> **Important:** The original 40-prompt suite (`backend/evals/test_prompts.json`) is labeled as the **Dev set (used for tuning)** and is not presented as the headline score. Scores report exact `k/n` pass counts with **95% Wilson Confidence Intervals**. Full failure taxonomy and row-by-row breakdown are documented in [`docs/EVAL_REPORT.md`](docs/EVAL_REPORT.md).
+> **Important:** The original 40 prompts (`backend/evals/test_prompts.json`) are strictly labeled as the **Dev set (used for tuning)** and never presented as the headline generalization score. All scores report exact `k/n` pass rates and **95% Wilson Confidence Intervals** (`z=1.96`). Full failure taxonomy (`35` failures) is committed in [`docs/EVAL_REPORT.md`](docs/EVAL_REPORT.md).
 
-| Split | Sample Size | Passed (`k/n`) | Score | 95% Wilson CI | Avg Latency | Details |
-| :--- | :---: | :---: | :---: | :---: | :---: | :--- |
-| **Dev (used for tuning)** | `n=40` | `35/40` | `87.50%` | `[73.89%, 94.54%]` | `28,072 ms` | Legacy tuning suite (`test_prompts.json`) |
-| **Held-out** | `n=35` | **`30/35`** | **`85.71%`** | **`[70.62%, 93.74%]`** | `28,537 ms` | Unseen phrasing (`heldout_prompts.json`) |
-| **Tricky** | `n=18` | **`14/18`** | **`77.78%`** | **`[54.78%, 91.00%]`** | `30,274 ms` | Ambiguity, invalid dates, Hinglish/typos, injection, out-of-scope (`tricky_prompts.json`) |
+| Split | `nemotron-3.5-super-vl-120b-a12b` (Tier 1) | `nemotron-3.5-lightning-30b-a3b` (Tier 2) | `nemotron-3-ultra-550b-a55b` (Tier 3) | Suite Notes |
+| :--- | :---: | :---: | :---: | :--- |
+| **Dev (`n=40`, used for tuning)** | `38/40` · **`95.00%`** `[83.50%, 98.62%]` (`6.4s`) | `36/40` · `90.00%` `[76.95%, 96.04%]` (`24.1s`) | `37/40` · `92.50%` `[80.14%, 97.42%]` (`12.2s`) | Legacy tuning split (`test_prompts.json`) |
+| **Held-out (`n=35`)** | **`31/35` · `88.57%` `[74.05%, 95.46%]`** (`6.0s`) | **`32/35` · `91.43%` `[77.62%, 97.04%]`** (`15.0s`) | **`30/35` · `85.71%` `[70.62%, 93.74%]`** (`12.1s`) | Unseen phrasing (`heldout_prompts.json`) |
+| **Tricky (`n=18`)** | **`13/18` · `72.22%` `[49.13%, 87.50%]`** (`7.8s`) | **`14/18` · `77.78%` `[54.78%, 91.00%]`** (`21.8s`) | **`13/18` · `72.22%` `[49.13%, 87.50%]`** (`9.1s`) | Ambiguity, invalid dates, Hinglish, injection, out-of-scope (`tricky_prompts.json`) |
 
-- **Top Failure Modes Found (14 failures across 93 prompts):** `date_parsing` (**9** — e.g. `'today at 5pm'`/`'tomorrow at 5pm'`/`'tomorrow at 9am'` dropped or rejected before ISO retry), `wrong_tool` (**2**), `ambiguous_target` (**1** — duplicate `"report"` tasks silently mutated), `runtime_or_api_error` (**1** — LangGraph `recursion_limit=25` loop + Gemini `thought_signature` error), `out_of_scope_leak` (**1**). See [`docs/EVAL_REPORT.md`](docs/EVAL_REPORT.md) for the complete failure table.
+- **Top Failure Modes Across All 3 Agents (`35` failures / `279` runs):** `date_parsing` (**22 / 62.9%** — e.g. `'today at 5pm'`/`'tomorrow at 5pm'`/`'tomorrow at 9am'` dropped or rejected before ISO fallback, plus `2026-02-31`), `wrong_tool` (**4 / 11.4%**), `runtime_or_api_error` (**3 / 8.6%** — `recursion_limit=25` loops & transient NIM quota error), `out_of_scope_leak` (**3 / 8.6%** — coding refusal missed), `ambiguous_target` (**1**), `no_clarification` (**1**), and `tool_execution_error` (**1**). See [`docs/EVAL_REPORT.md`](docs/EVAL_REPORT.md) for row-by-row root-cause analysis and `v2.0-frozen` comparison.
 
 ---
 

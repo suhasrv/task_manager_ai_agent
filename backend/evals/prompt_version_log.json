@@ -38,5 +38,104 @@
       ]
     },
     "description": "Optimized prompt for LangGraph, structured tool-calling, calendar lookup, and rescheduling"
+  },
+  {
+    "version": "v2.1-frozen",
+    "prompt_version": "v2.0.0",
+    "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "timestamp": "2026-12-15T22:00:26.283165",
+    "dataset_role": "dev set (used for tuning)",
+    "pass_rate": 95.0,
+    "ci_95": [
+      83.5,
+      98.62
+    ],
+    "avg_latency_ms": 6391.02,
+    "sample_size": 40,
+    "heldout_score": {
+      "k": 31,
+      "n": 35,
+      "pct": 88.57,
+      "ci_95": [
+        74.05,
+        95.46
+      ]
+    },
+    "tricky_score": {
+      "k": 13,
+      "n": 18,
+      "pct": 72.22,
+      "ci_95": [
+        49.13,
+        87.5
+      ]
+    },
+    "description": "Optimized prompt for LangGraph, structured tool-calling, calendar lookup, and rescheduling [Model: nvidia/nemotron-3.5-super-vl-120b-a12b]"
+  },
+  {
+    "version": "v2.1-lightning",
+    "prompt_version": "v2.0.0",
+    "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+    "timestamp": "2026-12-15T22:32:40.814747",
+    "dataset_role": "dev set (used for tuning)",
+    "pass_rate": 90.0,
+    "ci_95": [
+      76.95,
+      96.04
+    ],
+    "avg_latency_ms": 24106.79,
+    "sample_size": 40,
+    "heldout_score": {
+      "k": 32,
+      "n": 35,
+      "pct": 91.43,
+      "ci_95": [
+        77.62,
+        97.04
+      ]
+    },
+    "tricky_score": {
+      "k": 14,
+      "n": 18,
+      "pct": 77.78,
+      "ci_95": [
+        54.78,
+        91.0
+      ]
+    },
+    "description": "Optimized prompt for LangGraph, structured tool-calling, calendar lookup, and rescheduling [Model: nvidia/nemotron-3.5-lightning-30b-a3b]"
+  },
+  {
+    "version": "v2.1-ultra",
+    "prompt_version": "v2.0.0",
+    "model": "nvidia/nemotron-3-ultra-550b-a55b",
+    "timestamp": "2026-12-15T22:59:17.698455",
+    "dataset_role": "dev set (used for tuning)",
+    "pass_rate": 92.5,
+    "ci_95": [
+      80.14,
+      97.42
+    ],
+    "avg_latency_ms": 12214.67,
+    "sample_size": 40,
+    "heldout_score": {
+      "k": 30,
+      "n": 35,
+      "pct": 85.71,
+      "ci_95": [
+        70.62,
+        93.74
+      ]
+    },
+    "tricky_score": {
+      "k": 13,
+      "n": 18,
+      "pct": 72.22,
+      "ci_95": [
+        49.13,
+        87.5
+      ]
+    },
+    "description": "Optimized prompt for LangGraph, structured tool-calling, calendar lookup, and rescheduling [Model: nvidia/nemotron-3-ultra-550b-a55b]"
   }
 ]

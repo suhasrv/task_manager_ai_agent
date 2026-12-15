@@ -102,8 +102,12 @@ class _GraphCaptureProxy:
         return getattr(self._inner, name)
 
 
-def _instrument_agent(agent: TaskManagerAgent, capture_box: Dict[str, Any]) -> None:
-    """Wrap agent._get_graph_for_provider in-memory without touching frozen source."""
+def _instrument_agent(
+    agent: TaskManagerAgent,
+    capture_box: Dict[str, Any],
+    tier: Optional[str] = None,
+) -> None:
+    """Wrap agent graph lookup in-memory and optionally pin to a single NVIDIA tier."""
     orig_get_graph = agent._get_graph_for_provider
 
     def wrapped_get_graph(provider: str) -> Any:
@@ -113,6 +117,8 @@ def _instrument_agent(agent: TaskManagerAgent, capture_box: Dict[str, Any]) -> N
         return _GraphCaptureProxy(graph, capture_box)
 
     agent._get_graph_for_provider = wrapped_get_graph  # type: ignore[method-assign]
+    if tier:
+        agent._get_provider_order = lambda: [tier]  # type: ignore[method-assign]
 
 
 def _extract_telemetry(capture_box: Dict[str, Any]) -> Dict[str, Any]:
@@ -633,9 +639,10 @@ async def run_suite(
     limit: Optional[int] = None,
     prompts_file: Optional[str] = None,
     run_label: Optional[str] = None,
+    tier: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Run one named evaluation suite (dev | heldout | tricky) and persist JSON + CSV."""
-    label_id = run_label or prompt_version
+    label_id = run_label or (f"{prompt_version}_{tier}" if tier else prompt_version)
     filepath = prompts_file or SUITE_FILES[suite_name]
     test_cases = load_test_prompts(filepath)
     if limit and limit > 0:
@@ -649,10 +656,17 @@ async def run_suite(
 
     agent = TaskManagerAgent(prompt_version=prompt_version)
     capture_box: Dict[str, Any] = {}
-    _instrument_agent(agent, capture_box)
+    _instrument_agent(agent, capture_box, tier=tier)
+
+    tier_cfg = agent._resolve_tier_config(tier) if tier else None
+    pinned_model = (
+        tier_cfg["model_id"]
+        if tier_cfg
+        else (getattr(agent.settings, "NVIDIA_MODEL", None) or agent.settings.LLM_MODEL)
+    )
 
     print(f"\n=======================================================")
-    print(f"Suite: [{suite_name}] | Prompt [{prompt_version}] | n={len(test_cases)}")
+    print(f"Suite: [{suite_name}] | Label [{label_id}] | Model [{pinned_model}] | n={len(test_cases)}")
     print(f"=======================================================\n", flush=True)
 
     rows: List[Dict[str, Any]] = []
@@ -741,15 +755,17 @@ async def run_suite(
     ci_low, ci_high = wilson(k, n)
     avg_latency_ms = round(sum(r["latency_ms"] for r in rows) / n, 2) if n else 0.0
 
-    csv_path = os.path.join(RUNS_DIR, f"{suite_name}_results.csv")
+    csv_path = os.path.join(RUNS_DIR, f"{suite_name}_{label_id}_results.csv")
     save_csv_rows(csv_path, rows)
+    save_csv_rows(os.path.join(RUNS_DIR, f"{suite_name}_results.csv"), rows)
 
     summary = {
         "suite": suite_name,
         "label": "Dev (used for tuning)" if suite_name == "dev" else suite_name.title(),
         "prompt_version": prompt_version,
         "run_label": label_id,
-        "model": getattr(agent.settings, "NVIDIA_MODEL", None) or agent.settings.LLM_MODEL,
+        "tier": tier or "auto",
+        "model": pinned_model,
         "timestamp": datetime.now().isoformat(),
         "k": k,
         "n": n,
@@ -883,9 +899,10 @@ async def run_all_suites(
     limit: Optional[int] = None,
     prompts_file: Optional[str] = None,
     run_label: Optional[str] = None,
+    tier: Optional[str] = None,
 ) -> Dict[str, Dict[str, Any]]:
     """Run selected evaluation suite(s) and save combined CSV and summary JSON."""
-    label_id = run_label or prompt_version
+    label_id = run_label or (f"{prompt_version}_{tier}" if tier else prompt_version)
     if prompts_file:
         res = await run_suite(
             "heldout" if "held" in prompts_file else ("tricky" if "tricky" in prompts_file else "dev"),
@@ -893,6 +910,7 @@ async def run_all_suites(
             limit=limit,
             prompts_file=prompts_file,
             run_label=label_id,
+            tier=tier,
         )
         return {res["suite"]: res}
 
@@ -901,11 +919,18 @@ async def run_all_suites(
     all_rows: List[Dict[str, Any]] = []
 
     for s in target_suites:
-        summary = await run_suite(s, prompt_version=prompt_version, limit=limit, run_label=label_id)
+        summary = await run_suite(
+            s,
+            prompt_version=prompt_version,
+            limit=limit,
+            run_label=label_id,
+            tier=tier,
+        )
         summaries[s] = summary
         all_rows.extend(summary["results"])
 
     if suite == "all":
+        save_csv_rows(os.path.join(RUNS_DIR, f"all_evals_{label_id}.csv"), all_rows)
         save_csv_rows(os.path.join(RUNS_DIR, "all_evals.csv"), all_rows)
         update_prompt_logs(summaries, prompt_version, run_label=label_id)
     else:
@@ -922,6 +947,7 @@ async def run_all_suites(
                 combined_rows.extend(merged[sname].get("results") or [])
         if merged:
             if len(merged) == 3:
+                save_csv_rows(os.path.join(RUNS_DIR, f"all_evals_{label_id}.csv"), combined_rows)
                 save_csv_rows(os.path.join(RUNS_DIR, "all_evals.csv"), combined_rows)
             update_prompt_logs(merged, prompt_version, run_label=label_id)
 
@@ -938,6 +964,12 @@ if __name__ == "__main__":
     )
     parser.add_argument("--version", type=str, default="v2.0.0", help="Prompt version tag (default: v2.0.0)")
     parser.add_argument("--run-label", type=str, default=None, help="Run label for JSON/log tracking (e.g. v2.1-frozen)")
+    parser.add_argument(
+        "--tier",
+        choices=["nvidia_super_vl", "nvidia_lightning", "nvidia_ultra"],
+        default=None,
+        help="Pin evaluation to a single NVIDIA model tier without cross-tier fallback",
+    )
     parser.add_argument("--limit", type=int, default=None, help="Optional cap per suite")
     parser.add_argument("--prompts-file", type=str, default=None, help="Optional custom JSON prompts file")
     args = parser.parse_args()
@@ -949,5 +981,6 @@ if __name__ == "__main__":
             limit=args.limit,
             prompts_file=args.prompts_file,
             run_label=args.run_label,
+            tier=args.tier,
         )
     )
