@@ -137,5 +137,38 @@
       ]
     },
     "description": "Optimized prompt for LangGraph, structured tool-calling, calendar lookup, and rescheduling [Model: nvidia/nemotron-3-ultra-550b-a55b]"
+  },
+  {
+    "version": "v2.1-traced",
+    "prompt_version": "v2.0.0",
+    "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "timestamp": "2026-12-16T00:09:48.134453",
+    "dataset_role": "dev set (used for tuning)",
+    "pass_rate": 95.0,
+    "ci_95": [
+      83.5,
+      98.62
+    ],
+    "avg_latency_ms": 6770.77,
+    "sample_size": 40,
+    "heldout_score": {
+      "k": 31,
+      "n": 35,
+      "pct": 88.57,
+      "ci_95": [
+        74.05,
+        95.46
+      ]
+    },
+    "tricky_score": {
+      "k": 14,
+      "n": 18,
+      "pct": 77.78,
+      "ci_95": [
+        54.78,
+        91.0
+      ]
+    },
+    "description": "Optimized prompt for LangGraph, structured tool-calling, calendar lookup, and rescheduling [Model: nvidia/nemotron-3.5-super-vl-120b-a12b]"
   }
 ]

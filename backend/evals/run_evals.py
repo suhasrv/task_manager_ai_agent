@@ -23,11 +23,13 @@ PROJECT_ROOT = os.path.dirname(
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
+import numpy as np
 from langchain_core.messages import AIMessage
 from backend.agents.prompts.registry import PromptRegistry
 from backend.agents.task_agent import TaskManagerAgent
 from backend.database.client import DatabaseManager
 from backend.models.schemas import TaskCreate, TaskPriority
+from backend.observability import flush_langfuse
 from backend.services.task_service import TaskService
 
 EVALS_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -640,6 +642,7 @@ async def run_suite(
     prompts_file: Optional[str] = None,
     run_label: Optional[str] = None,
     tier: Optional[str] = None,
+    trace: bool = False,
 ) -> Dict[str, Any]:
     """Run one named evaluation suite (dev | heldout | tricky) and persist JSON + CSV."""
     label_id = run_label or (f"{prompt_version}_{tier}" if tier else prompt_version)
@@ -693,6 +696,15 @@ async def run_suite(
                 response = await agent.process_user_input(
                     user_input=tc["prompt"],
                     prompt_version=prompt_version,
+                    tracing_enabled=True if trace else None,
+                    trace_tags=["eval", f"suite:{suite_name}"] if trace else None,
+                    trace_metadata={
+                        "eval_suite": suite_name,
+                        "case_id": tc["id"],
+                        "run_label": label_id,
+                    }
+                    if trace
+                    else None,
                 )
             except Exception as exc:
                 response = {"status": "exception", "output": "", "tools_used": [], "error": str(exc)}
@@ -748,12 +760,20 @@ async def run_suite(
             )
     finally:
         await _cleanup_eval_artifacts(service, db, baseline_ids, seeded_ids)
+        if trace:
+            flush_langfuse()
 
     n = len(rows)
     k = sum(1 for r in rows if r["pass"])
     score = (k / n) if n else 0.0
     ci_low, ci_high = wilson(k, n)
-    avg_latency_ms = round(sum(r["latency_ms"] for r in rows) / n, 2) if n else 0.0
+    latencies = [float(r["latency_ms"]) for r in rows]
+    avg_latency_ms = round(sum(latencies) / n, 2) if n else 0.0
+    p50_ms, p95_ms = (
+        [round(float(x), 2) for x in np.percentile(latencies, [50, 95])]
+        if latencies
+        else [0.0, 0.0]
+    )
 
     csv_path = os.path.join(RUNS_DIR, f"{suite_name}_{label_id}_results.csv")
     save_csv_rows(csv_path, rows)
@@ -773,8 +793,13 @@ async def run_suite(
         "ci_95_low_pct": round(ci_low * 100.0, 2),
         "ci_95_high_pct": round(ci_high * 100.0, 2),
         "avg_latency_ms": avg_latency_ms,
+        "p50_latency_ms": p50_ms,
+        "p95_latency_ms": p95_ms,
         "total_input_tokens": sum(r["input_tokens"] for r in rows),
         "total_output_tokens": sum(r["output_tokens"] for r in rows),
+        "avg_input_tokens": round(sum(r["input_tokens"] for r in rows) / n, 2) if n else 0.0,
+        "avg_output_tokens": round(sum(r["output_tokens"] for r in rows) / n, 2) if n else 0.0,
+        "traced": trace,
         "failure_counts": failure_counts,
         "csv_path": csv_path,
         "results": rows,
@@ -900,6 +925,7 @@ async def run_all_suites(
     prompts_file: Optional[str] = None,
     run_label: Optional[str] = None,
     tier: Optional[str] = None,
+    trace: bool = False,
 ) -> Dict[str, Dict[str, Any]]:
     """Run selected evaluation suite(s) and save combined CSV and summary JSON."""
     label_id = run_label or (f"{prompt_version}_{tier}" if tier else prompt_version)
@@ -911,6 +937,7 @@ async def run_all_suites(
             prompts_file=prompts_file,
             run_label=label_id,
             tier=tier,
+            trace=trace,
         )
         return {res["suite"]: res}
 
@@ -925,6 +952,7 @@ async def run_all_suites(
             limit=limit,
             run_label=label_id,
             tier=tier,
+            trace=trace,
         )
         summaries[s] = summary
         all_rows.extend(summary["results"])
@@ -972,6 +1000,11 @@ if __name__ == "__main__":
     )
     parser.add_argument("--limit", type=int, default=None, help="Optional cap per suite")
     parser.add_argument("--prompts-file", type=str, default=None, help="Optional custom JSON prompts file")
+    parser.add_argument(
+        "--trace",
+        action="store_true",
+        help="Enable Langfuse callback tracing for this run (disabled by default to protect free quota)",
+    )
     args = parser.parse_args()
 
     asyncio.run(
@@ -982,5 +1015,6 @@ if __name__ == "__main__":
             prompts_file=args.prompts_file,
             run_label=args.run_label,
             tier=args.tier,
+            trace=args.trace,
         )
     )

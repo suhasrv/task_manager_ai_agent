@@ -19,3 +19,6 @@ Legacy 40-prompt runs are explicitly labeled as the **Dev Set (used for tuning)*
 | **v2.1-ultra** | Dev set (used for tuning) | `92.5%` (n=40) | `[80.14%, 97.42%]` | `12214.67 ms` | Optimized prompt for LangGraph, structured tool-calling, calendar lookup, and rescheduling [Model: nvidia/nemotron-3-ultra-550b-a55b] |
 | **v2.1-ultra** | Held-out (frozen eval) | **`30/35 (85.71%)`** | `[70.62%, 93.74%]` | — | Fresh unseen phrasing |
 | **v2.1-ultra** | Tricky / adversarial | **`13/18 (72.22%)`** | `[49.13%, 87.5%]` | — | Ambiguity, dates, injection, out-of-scope |
+| **v2.1-traced** | Dev set (used for tuning) | `95.0%` (n=40) | `[83.5%, 98.62%]` | `6770.77 ms` | Optimized prompt for LangGraph, structured tool-calling, calendar lookup, and rescheduling [Model: nvidia/nemotron-3.5-super-vl-120b-a12b] |
+| **v2.1-traced** | Held-out (frozen eval) | **`31/35 (88.57%)`** | `[74.05%, 95.46%]` | — | Fresh unseen phrasing |
+| **v2.1-traced** | Tricky / adversarial | **`14/18 (77.78%)`** | `[54.78%, 91.0%]` | — | Ambiguity, dates, injection, out-of-scope |

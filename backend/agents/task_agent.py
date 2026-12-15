@@ -21,6 +21,7 @@ from backend.agents.tools.task_crud_tool import (
     update_task,
 )
 from backend.config import get_settings
+from backend.observability import build_langfuse_invoke_config, invoke_traced_graph
 
 # Fix for httpx 0.28.0+ compatibility with OpenAI client used for NVIDIA NIM
 try:
@@ -251,6 +252,9 @@ class TaskManagerAgent:
         user_input: str,
         conversation_history: Optional[List[Dict[str, str]]] = None,
         prompt_version: Optional[str] = None,
+        tracing_enabled: Optional[bool] = None,
+        trace_tags: Optional[List[str]] = None,
+        trace_metadata: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         """Process user input through the LangGraph StateGraph with NVIDIA tier failover."""
         active_version = prompt_version or self.prompt_version
@@ -338,8 +342,25 @@ class TaskManagerAgent:
                     "intermediate_steps": [],
                 }
 
+                invoke_config = build_langfuse_invoke_config(
+                    settings=self.settings,
+                    prompt_version=active_version,
+                    model_provider="nvidia",
+                    model_id=active_model_id,
+                    tier=tier,
+                    force_enable=tracing_enabled,
+                    extra_tags=trace_tags,
+                    extra_metadata=trace_metadata,
+                )
+
                 # Run graph off the asyncio event loop so concurrent API routes never stall
-                state_result = await asyncio.to_thread(graph.invoke, initial_state)
+                state_result = await asyncio.to_thread(
+                    invoke_traced_graph,
+                    graph,
+                    initial_state,
+                    invoke_config or None,
+                    prompt_version=active_version,
+                )
 
                 final_messages = state_result.get("messages", [])
                 output = ""

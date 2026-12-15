@@ -42,7 +42,13 @@ class Settings(BaseSettings):
     LOG_LEVEL: str = "INFO"
     LOG_MAX_ENTRIES: int = 30
     LOG_RETENTION_MINUTES: int = 30
-    
+
+    # Langfuse Observability (Opt-In by default to protect 50k/mo free tier)
+    LANGFUSE_TRACING_ENABLED: bool = False
+    LANGFUSE_PUBLIC_KEY: str = ""
+    LANGFUSE_SECRET_KEY: str = ""
+    LANGFUSE_BASE_URL: str = "https://cloud.langfuse.com"
+
     # Frontend Configuration (optional, used by frontend)
     API_URL: str = "http://localhost:8000/api/v1"
     

@@ -160,6 +160,26 @@ To treat prompt engineering and orchestration as rigorous data science, all thre
 
 - **Top Failure Modes Across All 3 Agents (`35` failures / `279` runs):** `date_parsing` (**22 / 62.9%** — e.g. `'today at 5pm'`/`'tomorrow at 5pm'`/`'tomorrow at 9am'` dropped or rejected before ISO fallback, plus `2026-02-31`), `wrong_tool` (**4 / 11.4%**), `runtime_or_api_error` (**3 / 8.6%** — `recursion_limit=25` loops & transient NIM quota error), `out_of_scope_leak` (**3 / 8.6%** — coding refusal missed), `ambiguous_target` (**1**), `no_clarification` (**1**), and `tool_execution_error` (**1**). See [`docs/EVAL_REPORT.md`](docs/EVAL_REPORT.md) for row-by-row root-cause analysis and `v2.0-frozen` comparison.
 
+### Phase B: Tracing, Latency (`p50`/`p95`) & Cost Analysis
+
+To instrument production runs without risking Langfuse Cloud's **50k units/month** free-tier quota on public demos, [`backend/observability/langfuse_client.py`](backend/observability/langfuse_client.py) attaches `langfuse.langchain.CallbackHandler` strictly **opt-in** (`LANGFUSE_TRACING_ENABLED=False` by default; activated via `--trace` in [`backend/evals/run_evals.py`](backend/evals/run_evals.py)). Every LangGraph trace records child LLM generations and tool spans tagged with `prompt_version` and `model_provider`.
+
+All latency percentiles (`p50, p95 = np.percentile(latencies_ms, [50, 95])`), average tokens, and cost metrics are computed deterministically from the saved CSVs via [`backend/evals/compute_phase_b_metrics.py`](backend/evals/compute_phase_b_metrics.py):
+
+| Run / Model | Runs (`n`) | `p50` Latency | `p95` Latency | Avg Tokens (`in / out / total`) | Cost per Request |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| **`v2.1-traced`** (`nemotron-3.5-super-vl-120b-a12b`, Langfuse ON) | `93` | **`6,105.28 ms`** | **`12,812.07 ms`** | `7,805.3 / 473.3 / 8,278.5` | **free tier** (`$0.00` — NVIDIA NIM credits) |
+| **`v2.1-frozen`** (`nemotron-3.5-super-vl-120b-a12b`, un-traced) | `93` | `5,407.82 ms` | `14,290.02 ms` | `7,826.3 / 493.0 / 8,319.2` | **free tier** (`$0.00` — NVIDIA NIM credits) |
+| **`v2.1-lightning`** (`nemotron-3.5-lightning-30b-a3b`) | `93` | `12,421.83 ms` | `66,342.91 ms` | `8,959.4 / 956.0 / 9,915.4` | **free tier** (`$0.00` — NVIDIA NIM credits) |
+| **`v2.1-ultra`** (`nemotron-3-ultra-550b-a55b`) | `93` | `9,246.87 ms` | `25,499.26 ms` | `7,586.9 / 422.6 / 8,009.5` | **free tier** (`$0.00` — NVIDIA NIM credits) |
+
+- **Traced Accuracy Breakdown (`v2.1-traced`, `super-vl-120b`):** Dev `38/40` (`95.00%`, `[83.50%, 98.62%]`), Held-out `31/35` (`88.57%`, `[74.05%, 95.46%]`), Tricky `14/18` (`77.78%`, `[54.78%, 91.00%]`).
+- **Langfuse Trace Example (`task-manager-agent` → `agent` → `create_task` → response, tagged `prompt_version:v2.0.0`, `model_provider:nvidia`):**
+
+<div align="center">
+  <img src="results/langfuse_trace.png" alt="Langfuse Trace - LangGraph Agent, create_task Tool Call, Response & Tags" width="900"/>
+</div>
+
 ---
 
 ## 🛠️ Structured Tools & Parameter Schemas
