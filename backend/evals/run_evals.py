@@ -632,8 +632,10 @@ async def run_suite(
     prompt_version: str = "v2.0.0",
     limit: Optional[int] = None,
     prompts_file: Optional[str] = None,
+    run_label: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Run one named evaluation suite (dev | heldout | tricky) and persist JSON + CSV."""
+    label_id = run_label or prompt_version
     filepath = prompts_file or SUITE_FILES[suite_name]
     test_cases = load_test_prompts(filepath)
     if limit and limit > 0:
@@ -746,6 +748,8 @@ async def run_suite(
         "suite": suite_name,
         "label": "Dev (used for tuning)" if suite_name == "dev" else suite_name.title(),
         "prompt_version": prompt_version,
+        "run_label": label_id,
+        "model": getattr(agent.settings, "NVIDIA_MODEL", None) or agent.settings.LLM_MODEL,
         "timestamp": datetime.now().isoformat(),
         "k": k,
         "n": n,
@@ -761,12 +765,12 @@ async def run_suite(
     }
 
     os.makedirs(RUNS_DIR, exist_ok=True)
-    json_path = os.path.join(RUNS_DIR, f"eval_{suite_name}_{prompt_version}.json")
+    json_path = os.path.join(RUNS_DIR, f"eval_{suite_name}_{label_id}.json")
     with open(json_path, "w", encoding="utf-8") as f:
         json.dump(summary, f, indent=2)
 
     print(
-        f"\n---> [{suite_name.upper()}] {k}/{n} ({summary['score_pct']}%, "
+        f"\n---> [{suite_name.upper()} | {label_id}] {k}/{n} ({summary['score_pct']}%, "
         f"95% CI [{summary['ci_95_low_pct']}%, {summary['ci_95_high_pct']}%]) | "
         f"Avg latency: {avg_latency_ms}ms | CSV: {csv_path}\n",
         flush=True,
@@ -774,8 +778,13 @@ async def run_suite(
     return summary
 
 
-def update_prompt_logs(summaries: Dict[str, Dict[str, Any]], prompt_version: str) -> None:
+def update_prompt_logs(
+    summaries: Dict[str, Dict[str, Any]],
+    prompt_version: str,
+    run_label: Optional[str] = None,
+) -> None:
     """Update prompt_version_log.json & PROMPT_VERSION_LOG.md honestly labeling dev set."""
+    label_id = run_label or prompt_version
     log_json_path = os.path.join(EVALS_DIR, "prompt_version_log.json")
     log_md_path = os.path.join(EVALS_DIR, "PROMPT_VERSION_LOG.md")
 
@@ -792,8 +801,14 @@ def update_prompt_logs(summaries: Dict[str, Dict[str, Any]], prompt_version: str
     tricky = summaries.get("tricky")
 
     if dev:
+        active_model = dev.get("model", "")
+        desc = PromptRegistry.get_version_info(prompt_version).get("description", "")
+        if active_model:
+            desc = f"{desc} [Model: {active_model}]".strip()
         entry = {
-            "version": prompt_version,
+            "version": label_id,
+            "prompt_version": prompt_version,
+            "model": active_model,
             "timestamp": datetime.now().isoformat(),
             "dataset_role": "dev set (used for tuning)",
             "pass_rate": dev["score_pct"],
@@ -820,9 +835,9 @@ def update_prompt_logs(summaries: Dict[str, Dict[str, Any]], prompt_version: str
                 if tricky
                 else None
             ),
-            "description": PromptRegistry.get_version_info(prompt_version).get("description", ""),
+            "description": desc,
         }
-        existing = [e for e in existing if e.get("version") != prompt_version]
+        existing = [e for e in existing if e.get("version") != label_id]
         existing.append(entry)
         with open(log_json_path, "w", encoding="utf-8") as f:
             json.dump(existing, f, indent=2)
@@ -867,10 +882,18 @@ async def run_all_suites(
     prompt_version: str = "v2.0.0",
     limit: Optional[int] = None,
     prompts_file: Optional[str] = None,
+    run_label: Optional[str] = None,
 ) -> Dict[str, Dict[str, Any]]:
     """Run selected evaluation suite(s) and save combined CSV and summary JSON."""
+    label_id = run_label or prompt_version
     if prompts_file:
-        res = await run_suite("heldout" if "held" in prompts_file else ("tricky" if "tricky" in prompts_file else "dev"), prompt_version=prompt_version, limit=limit, prompts_file=prompts_file)
+        res = await run_suite(
+            "heldout" if "held" in prompts_file else ("tricky" if "tricky" in prompts_file else "dev"),
+            prompt_version=prompt_version,
+            limit=limit,
+            prompts_file=prompts_file,
+            run_label=label_id,
+        )
         return {res["suite"]: res}
 
     target_suites = ["dev", "heldout", "tricky"] if suite == "all" else [suite]
@@ -878,19 +901,18 @@ async def run_all_suites(
     all_rows: List[Dict[str, Any]] = []
 
     for s in target_suites:
-        summary = await run_suite(s, prompt_version=prompt_version, limit=limit)
+        summary = await run_suite(s, prompt_version=prompt_version, limit=limit, run_label=label_id)
         summaries[s] = summary
         all_rows.extend(summary["results"])
 
     if suite == "all":
         save_csv_rows(os.path.join(RUNS_DIR, "all_evals.csv"), all_rows)
-        update_prompt_logs(summaries, prompt_version)
+        update_prompt_logs(summaries, prompt_version, run_label=label_id)
     else:
-        # Refresh combined CSV & version logs whenever all 3 cached JSONs exist
         merged: Dict[str, Dict[str, Any]] = {}
         combined_rows: List[Dict[str, Any]] = []
         for sname in ("dev", "heldout", "tricky"):
-            jpath = os.path.join(RUNS_DIR, f"eval_{sname}_{prompt_version}.json")
+            jpath = os.path.join(RUNS_DIR, f"eval_{sname}_{label_id}.json")
             if sname in summaries:
                 merged[sname] = summaries[sname]
             elif os.path.exists(jpath):
@@ -901,7 +923,7 @@ async def run_all_suites(
         if merged:
             if len(merged) == 3:
                 save_csv_rows(os.path.join(RUNS_DIR, "all_evals.csv"), combined_rows)
-            update_prompt_logs(merged, prompt_version)
+            update_prompt_logs(merged, prompt_version, run_label=label_id)
 
     return summaries
 
@@ -915,6 +937,7 @@ if __name__ == "__main__":
         help="Which suite to run (dev, heldout, tricky, or all)",
     )
     parser.add_argument("--version", type=str, default="v2.0.0", help="Prompt version tag (default: v2.0.0)")
+    parser.add_argument("--run-label", type=str, default=None, help="Run label for JSON/log tracking (e.g. v2.1-frozen)")
     parser.add_argument("--limit", type=int, default=None, help="Optional cap per suite")
     parser.add_argument("--prompts-file", type=str, default=None, help="Optional custom JSON prompts file")
     args = parser.parse_args()
@@ -925,5 +948,6 @@ if __name__ == "__main__":
             prompt_version=args.version,
             limit=args.limit,
             prompts_file=args.prompts_file,
+            run_label=args.run_label,
         )
     )

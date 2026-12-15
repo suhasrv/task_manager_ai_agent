@@ -7,16 +7,19 @@ class Settings(BaseSettings):
     API_VERSION: str = "1.0.0"
     DEBUG: bool = False
     
-    # LLM Configuration
-    GOOGLE_GEMINI_API_KEY: str = ""
-    OPENAI_API_KEY: str = ""
-    ANTHROPIC_API_KEY: str = ""
+    # NVIDIA NIM LLM Configuration (3-Tier Nemotron Architecture)
     NVIDIA_API_KEY: str = ""
     NVIDIA_BASE_URL: str = "https://integrate.api.nvidia.com/v1"
-    NVIDIA_MODEL: str = "nvidia/nemotron-3-ultra-550b-a55b"
-    LLM_MODEL: str = "nvidia/nemotron-3-ultra-550b-a55b"
+    NVIDIA_MODEL: str = "nvidia/nemotron-3.5-super-vl-120b-a12b"
+    NVIDIA_SUPER_VL_MODEL: str = "nvidia/nemotron-3.5-super-vl-120b-a12b"
+    NVIDIA_SUPER_VL_API_KEY: str = ""
+    NVIDIA_LIGHTNING_MODEL: str = "nvidia/nemotron-3.5-lightning-30b-a3b"
+    NVIDIA_LIGHTNING_API_KEY: str = ""
+    NVIDIA_ULTRA_MODEL: str = "nvidia/nemotron-3-ultra-550b-a55b"
+    NVIDIA_ULTRA_API_KEY: str = ""
+    LLM_MODEL: str = "nvidia/nemotron-3.5-super-vl-120b-a12b"
     LLM_TEMPERATURE: float = 0.7
-    LLM_PROVIDER: str = "nvidia"  # Primary provider: nvidia, gemini, openai, anthropic
+    LLM_PROVIDER: str = "nvidia"
     
     # Database Configuration
     SUPABASE_URL: str = ""

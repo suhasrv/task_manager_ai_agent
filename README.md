@@ -109,12 +109,11 @@ class AgentState(TypedDict):
     error: Optional[str]
 ```
 
-### Multi-Tier Dynamic LLM Failover
-To guarantee **99.99% system availability**, the agent implements an autonomous multi-tier model failover chain:
-1. **Primary**: `NVIDIA NIM (nvidia/nemotron-3-nano / llama-3.1-nemotron)` — Ultra-fast, specialized tool calling.
-2. **Tier-2 Fallback**: `Google Gemini 2.0 Flash` — High context window, structured JSON adherence.
-3. **Tier-3 Fallback**: `OpenAI GPT-4o-mini` — Standardized function-calling baseline.
-4. **Tier-4 Fallback**: `Anthropic Claude 3.5 Sonnet` — Complex chain-of-thought fallback.
+### Multi-Tier Dynamic NVIDIA NIM Failover
+To guarantee **high system availability** purely on **NVIDIA NIM**, the agent implements an autonomous 3-tier Nemotron model failover chain:
+1. **Primary Tier (`nvidia_super_vl`)**: `nvidia/nemotron-3.5-super-vl-120b-a12b` — Fast, multimodal-capable Nemotron 3.5 flagship (`enable_thinking=True`, `seed=42`).
+2. **Tier-2 Fallback (`nvidia_lightning`)**: `nvidia/nemotron-3.5-lightning-30b-a3b` — High-speed reasoning (`reasoning_budget=16384`).
+3. **Tier-3 Fallback (`nvidia_ultra`)**: `nvidia/nemotron-3-ultra-550b-a55b` — Deep 550B parameter reasoning fallback.
 
 ---
 
@@ -208,7 +207,7 @@ The application frontend is built using **Pure Python Streamlit** implementing t
 ### 1. Prerequisites
 - Python 3.10 to 3.12
 - Active Supabase PostgreSQL database
-- NVIDIA NIM API Key or OpenAI API Key
+- NVIDIA NIM API Key (`NVIDIA_API_KEY` from build.nvidia.com)
 
 ### 2. Clone & Setup Environment
 ```bash
@@ -234,13 +233,15 @@ pip install -r requirements-final.txt
 API_URL=http://127.0.0.1:8000/api/v1
 PORT=8000
 
-# Primary Model: NVIDIA NIM
+# Primary Provider: NVIDIA NIM (3-Tier Nemotron Architecture)
+LLM_PROVIDER=nvidia
+NVIDIA_BASE_URL=https://integrate.api.nvidia.com/v1
 NVIDIA_API_KEY=your_nvidia_api_key_here
-LLM_MODEL=nvidia/nemotron-3-nano
-
-# Fallback Models (Optional)
-GEMINI_API_KEY=your_gemini_api_key
-OPENAI_API_KEY=your_openai_api_key
+NVIDIA_MODEL=nvidia/nemotron-3.5-super-vl-120b-a12b
+NVIDIA_SUPER_VL_MODEL=nvidia/nemotron-3.5-super-vl-120b-a12b
+NVIDIA_LIGHTNING_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b
+NVIDIA_ULTRA_MODEL=nvidia/nemotron-3-ultra-550b-a55b
+LLM_MODEL=nvidia/nemotron-3.5-super-vl-120b-a12b
 
 # Databases
 SUPABASE_URL=https://your-project.supabase.co

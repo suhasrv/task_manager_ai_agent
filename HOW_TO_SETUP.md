@@ -25,10 +25,7 @@ Ensure you have the following installed on your machine before starting:
 - **Git**: Installed and configured ([Download Git](https://git-scm.com/)).
   - *Verify:* `git --version`
 - **Supabase Account**: Free cloud PostgreSQL database ([supabase.com](https://supabase.com/)).
-- **LLM API Key** (at least one):
-  - **NVIDIA NIM API Key** (Recommended & Primary, free tier available at [build.nvidia.com](https://build.nvidia.com/))
-  - *or* **Google Gemini API Key** ([aistudio.google.com](https://aistudio.google.com/))
-  - *or* **OpenAI API Key** ([platform.openai.com](https://platform.openai.com/))
+- **NVIDIA NIM API Key**: Obtain a key at [build.nvidia.com](https://build.nvidia.com/) for Nemotron 3.5 / 3.0 inference.
 
 ---
 
@@ -122,18 +119,17 @@ PORT=8000
 DEBUG=False
 
 # ==============================================================================
-# Primary LLM: NVIDIA NIM (Nemotron-3-nano)
+# NVIDIA NIM 3-Tier Nemotron Models
 # ==============================================================================
+LLM_PROVIDER=nvidia
+NVIDIA_BASE_URL=https://integrate.api.nvidia.com/v1
 NVIDIA_API_KEY=nvapi-your-key-here
-LLM_MODEL=nvidia/nemotron-3-nano
-LLM_TEMPERATURE=0.2
-
-# ==============================================================================
-# Fallback LLMs (Optional but recommended for automated failover)
-# ==============================================================================
-GEMINI_API_KEY=your-gemini-api-key-here
-OPENAI_API_KEY=your-openai-api-key-here
-ANTHROPIC_API_KEY=your-anthropic-api-key-here
+NVIDIA_MODEL=nvidia/nemotron-3.5-super-vl-120b-a12b
+NVIDIA_SUPER_VL_MODEL=nvidia/nemotron-3.5-super-vl-120b-a12b
+NVIDIA_LIGHTNING_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b
+NVIDIA_ULTRA_MODEL=nvidia/nemotron-3-ultra-550b-a55b
+LLM_MODEL=nvidia/nemotron-3.5-super-vl-120b-a12b
+LLM_TEMPERATURE=0.7
 
 # ==============================================================================
 # Database: Supabase PostgreSQL
@@ -236,8 +232,8 @@ python -m backend.evals.run_evals
   - Linux/Git Bash: `./restart_servers.bash`
   This will automatically find and terminate any lingering zombie processes on ports 8000 and 8501.
 
-### Q3: AI Agent returns *"Could not reach AI Agent: API key missing"*
-- **Solution:** Verify that your `.env` file has a valid `NVIDIA_API_KEY` (or `GEMINI_API_KEY` / `OPENAI_API_KEY`). Ensure there are no surrounding quotes or extra spaces.
+### Q3: AI Agent returns *"No NVIDIA API Keys Configured"* or tier unavailable
+- **Solution:** Verify that your `.env` file has a valid `NVIDIA_API_KEY` (and optional tier-specific keys `NVIDIA_SUPER_VL_API_KEY`, `NVIDIA_LIGHTNING_API_KEY`, `NVIDIA_ULTRA_API_KEY`). Ensure there are no surrounding quotes or extra spaces.
 
 ### Q4: ChromaDB vector search errors on first run
 - **Solution:** ChromaDB automatically initializes its local database directory at `./chroma_data` on first run. If you ever want to reset the vector index from scratch, simply delete the `./chroma_data` folder and restart the backend.

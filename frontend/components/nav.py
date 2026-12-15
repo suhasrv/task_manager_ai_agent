@@ -127,7 +127,7 @@ def render_sidebar(api_client, tasks: List[Dict[str, Any]]) -> str:
             f"""
             <div style="font-size: 0.74rem; color: #AAAAAA; line-height: 1.75;">
                 <div style="display:flex; align-items:center; gap:0.4rem;">{eng_icon} <span>Engine: <strong style="color:#FFFFFF;">LangGraph StateGraph</strong></span></div>
-                <div style="display:flex; align-items:center; gap:0.4rem;">{prov_icon} <span>Provider: <strong style="color:#FFFFFF;">NVIDIA NIM (Nemotron)</strong></span></div>
+                <div style="display:flex; align-items:center; gap:0.4rem;">{prov_icon} <span>Provider: <strong style="color:#FFFFFF;">NVIDIA NIM (3-Tier Nemotron)</strong></span></div>
                 <div style="display:flex; align-items:center; gap:0.4rem;">{ver_icon} <span>Prompt: <strong style="color:#FFFFFF;">v2.0.0 (Structured)</strong></span></div>
             </div>
             """

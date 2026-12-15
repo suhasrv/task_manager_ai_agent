@@ -120,7 +120,7 @@ class TestAgentEndpoints:
         
         response = client.post("/api/v1/agent/chat", json=chat_data)
         
-        # Should return 200 or 500 (if OpenAI not configured)
+        # Should return 200 or 500 (if NVIDIA NIM not configured)
         assert response.status_code in [200, 400, 500]
         
         if response.status_code == 200:

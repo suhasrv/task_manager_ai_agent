@@ -14,9 +14,9 @@ class TestTaskManagerAgent:
         return get_settings()
     
     def test_agent_initialization(self, settings):
-        """Test that agent can be initialized"""
-        if not settings.OPENAI_API_KEY:
-            pytest.skip("OpenAI API key not configured")
+        """Test that agent initializes with NVIDIA NIM 3-tier configuration."""
+        if not settings.NVIDIA_API_KEY:
+            pytest.skip("NVIDIA API key not configured")
         
         try:
             agent = TaskManagerAgent()
@@ -24,13 +24,15 @@ class TestTaskManagerAgent:
             assert agent.settings is not None
             assert agent.tools is not None
             assert len(agent.tools) > 0
+            tiers = agent._get_provider_order()
+            assert tiers == ["nvidia_super_vl", "nvidia_lightning", "nvidia_ultra"]
         except Exception as e:
             pytest.skip(f"Agent initialization failed: {e}")
     
     def test_agent_tools_setup(self, settings):
         """Test that agent tools are properly set up"""
-        if not settings.OPENAI_API_KEY:
-            pytest.skip("OpenAI API key not configured")
+        if not settings.NVIDIA_API_KEY:
+            pytest.skip("NVIDIA API key not configured")
         
         try:
             agent = TaskManagerAgent()
@@ -70,8 +72,8 @@ class TestTaskManagerAgent:
     @pytest.mark.asyncio
     async def test_agent_process_user_input(self, settings):
         """Test agent processing user input"""
-        if not settings.OPENAI_API_KEY:
-            pytest.skip("OpenAI API key not configured")
+        if not settings.NVIDIA_API_KEY:
+            pytest.skip("NVIDIA API key not configured")
         
         try:
             agent = TaskManagerAgent()
@@ -86,15 +88,15 @@ class TestTaskManagerAgent:
         except Exception as e:
             # If quota exceeded or other API errors, skip
             if "quota" in str(e).lower() or "429" in str(e):
-                pytest.skip(f"OpenAI API quota exceeded: {e}")
+                pytest.skip(f"NVIDIA API quota exceeded: {e}")
             else:
                 pytest.skip(f"Agent processing failed: {e}")
     
     @pytest.mark.asyncio
     async def test_agent_create_task(self, settings):
         """Test agent creating a task"""
-        if not settings.OPENAI_API_KEY:
-            pytest.skip("OpenAI API key not configured")
+        if not settings.NVIDIA_API_KEY:
+            pytest.skip("NVIDIA API key not configured")
         
         try:
             agent = TaskManagerAgent()
@@ -108,7 +110,7 @@ class TestTaskManagerAgent:
             assert "status" in result
         except Exception as e:
             if "quota" in str(e).lower() or "429" in str(e):
-                pytest.skip(f"OpenAI API quota exceeded: {e}")
+                pytest.skip(f"NVIDIA API quota exceeded: {e}")
             else:
                 pytest.skip(f"Agent task creation failed: {e}")
 
@@ -173,5 +175,46 @@ class TestTaskManagerAgent:
         )
         assert isinstance(res, dict)
         assert res.get("success") is True
+
+    @pytest.mark.asyncio
+    async def test_nvidia_three_tier_failover_order_and_fallback(self, monkeypatch):
+        """Verify 3-tier NVIDIA NIM ordering and failover from Super-VL to Lightning."""
+        from unittest.mock import MagicMock
+        from langchain_core.messages import AIMessage
+
+        agent = TaskManagerAgent()
+        assert agent._get_provider_order() == ["nvidia_super_vl", "nvidia_lightning", "nvidia_ultra"]
+
+        # Switching NVIDIA_MODEL rotates that tier to primary
+        monkeypatch.setattr(agent.settings, "NVIDIA_MODEL", "nvidia/nemotron-3.5-lightning-30b-a3b")
+        assert agent._get_provider_order() == ["nvidia_lightning", "nvidia_super_vl", "nvidia_ultra"]
+        monkeypatch.setattr(agent.settings, "NVIDIA_MODEL", "nvidia/nemotron-3.5-super-vl-120b-a12b")
+
+        calls = []
+
+        def mock_get_graph(tier):
+            g = MagicMock()
+
+            def invoke(state):
+                calls.append(tier)
+                if tier == "nvidia_super_vl":
+                    raise RuntimeError("Simulated Tier-1 transient outage")
+                return {
+                    "messages": state["messages"] + [AIMessage(content="Recovered on Lightning")],
+                    "tools_called": [],
+                    "tool_results": [],
+                }
+
+            g.invoke.side_effect = invoke
+            return g
+
+        monkeypatch.setattr(agent, "_get_graph_for_provider", mock_get_graph)
+        res = await agent.process_user_input("Hello")
+        assert res["status"] == "success"
+        assert res["provider"] == "nvidia"
+        assert res["tier"] == "nvidia_lightning"
+        assert res["model"] == "nvidia/nemotron-3.5-lightning-30b-a3b"
+        assert calls == ["nvidia_super_vl", "nvidia_lightning"]
+
 
 

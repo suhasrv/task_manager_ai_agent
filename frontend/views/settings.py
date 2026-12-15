@@ -125,7 +125,7 @@ def render_settings_view(api_client, tasks: List[Dict[str, Any]]) -> None:
         prompt_meta = api_client.get_prompt_version()
         active_version = prompt_meta.get("active_version", "v2.0.0")
         engine_name = prompt_meta.get("orchestration", "LangGraph StateGraph")
-        model_name = prompt_meta.get("model", "nvidia/nemotron-3-nano")
+        model_name = prompt_meta.get("model", "nvidia/nemotron-3.5-super-vl-120b-a12b")
 
         bolt_icon = svg_icon("bolt", size=14, color="#8DD017")
         label_icon = svg_icon("label", size=14, color="#AAAAAA")
@@ -161,15 +161,13 @@ def render_settings_view(api_client, tasks: List[Dict[str, Any]]) -> None:
                         {hub_icon}<span>Engine: {engine_name}</span>
                     </span>
                 </div>
-                <h4 style="color: #FFFFFF; font-size: 0.95rem; margin-bottom: 0.55rem;">Provider Failover Hierarchy:</h4>
+                <h4 style="color: #FFFFFF; font-size: 0.95rem; margin-bottom: 0.55rem;">NVIDIA NIM Model Failover Hierarchy:</h4>
                 <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; font-size: 0.85rem; margin-bottom: 1.5rem;">
-                    <span style="background: rgba(118, 185, 0, 0.12); border: 1px solid rgba(118, 185, 0, 0.4); padding: 0.28rem 0.65rem; border-radius: 7px; color: #8DD017; font-weight: 700;">1. NVIDIA NIM (Active)</span>
+                    <span style="background: rgba(118, 185, 0, 0.12); border: 1px solid rgba(118, 185, 0, 0.4); padding: 0.28rem 0.65rem; border-radius: 7px; color: #8DD017; font-weight: 700;">1. nemotron-3.5-super-vl-120b-a12b (Primary)</span>
                     {arrow_icon}
-                    <span style="background: #262626; border: 1px solid rgba(255, 255, 255, 0.12); padding: 0.28rem 0.65rem; border-radius: 7px; color: #AAAAAA;">2. Google Gemini 2.0</span>
+                    <span style="background: #262626; border: 1px solid rgba(255, 255, 255, 0.12); padding: 0.28rem 0.65rem; border-radius: 7px; color: #AAAAAA;">2. nemotron-3.5-lightning-30b-a3b</span>
                     {arrow_icon}
-                    <span style="background: #262626; border: 1px solid rgba(255, 255, 255, 0.12); padding: 0.28rem 0.65rem; border-radius: 7px; color: #AAAAAA;">3. OpenAI GPT-4o</span>
-                    {arrow_icon}
-                    <span style="background: #262626; border: 1px solid rgba(255, 255, 255, 0.12); padding: 0.28rem 0.65rem; border-radius: 7px; color: #AAAAAA;">4. Anthropic Claude 3.5</span>
+                    <span style="background: #262626; border: 1px solid rgba(255, 255, 255, 0.12); padding: 0.28rem 0.65rem; border-radius: 7px; color: #AAAAAA;">3. nemotron-3-ultra-550b-a55b</span>
                 </div>
                 <h4 style="color: #FFFFFF; font-size: 0.95rem; margin-bottom: 0.55rem;">Structured Tools Registered:</h4>
                 <div style="display: flex; gap: 0.45rem; flex-wrap: wrap;">

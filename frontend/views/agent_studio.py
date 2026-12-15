@@ -10,7 +10,7 @@ def render_agent_studio_view(api_client) -> None:
     """
     render_page_header(
         title="AI Agent Studio",
-        subtitle="Autonomous LangGraph StateGraph agent powered by NVIDIA Nemotron-3, ChromaDB vector memory, and structured tools.",
+        subtitle="Autonomous LangGraph StateGraph agent powered by NVIDIA Nemotron 3.5 / 3.0 NIM, ChromaDB vector memory, and structured tools.",
         icon_name="smart_toy",
         variant="indigo",
         eyebrow="Agentic Orchestrator",
@@ -18,7 +18,7 @@ def render_agent_studio_view(api_client) -> None:
 
     prompt_meta = api_client.get_prompt_version()
     active_version = prompt_meta.get("active_version", "v2.0.0")
-    model_name = prompt_meta.get("model", "nvidia/nemotron-3-nano")
+    model_name = prompt_meta.get("model", "nvidia/nemotron-3.5-super-vl-120b-a12b")
 
     bolt_icon = svg_icon("bolt", size=13, color="#8DD017")
     tag_icon = svg_icon("label", size=13, color="#AAAAAA")
@@ -32,7 +32,7 @@ def render_agent_studio_view(api_client) -> None:
                 {icon_squircle("neurology", variant="green", size=22)}
                 <div>
                     <div style="font-weight: 700; color: #FFFFFF; font-size: 0.98rem;">
-                        NVIDIA Nemotron-3 &middot; LangGraph
+                        NVIDIA NIM 3-Tier Nemotron &middot; LangGraph
                     </div>
                     <div style="font-size: 0.8rem; color: #AAAAAA;">
                         Structured tool calling: <code style="color: #8DD017;">calendar_lookup</code>, <code style="color: #8DD017;">reschedule_task</code>, <code style="color: #8DD017;">create_task</code>, <code style="color: #8DD017;">search_tasks</code>
@@ -191,7 +191,7 @@ def render_agent_studio_view(api_client) -> None:
                 "role": "assistant",
                 "content": (
                     "Hello! I am your AI Task Management Agent orchestrated with LangGraph and "
-                    "NVIDIA Nemotron-3. Use the Prompt Library above or ask me anything directly below."
+                    "NVIDIA Nemotron (Super VL 120B / Lightning 30B / Ultra 550B). Use the Prompt Library above or ask me anything directly below."
                 ),
                 "tools_used": [],
                 "provider": "nvidia",
@@ -239,6 +239,8 @@ def render_agent_studio_view(api_client) -> None:
             output_text = resp.get("output", "I processed your request.")
             tools_used = resp.get("tools_used", [])
             provider = resp.get("provider") or resp.get("model_provider", "nvidia")
+            model_used = resp.get("model")
+            provider_display = f"{provider} ({model_used})" if model_used else provider
 
             st.markdown(output_text)
             if tools_used:
@@ -249,7 +251,7 @@ def render_agent_studio_view(api_client) -> None:
                 )
 
             st.markdown(
-                f"<div style='font-size: 0.75rem; color: #AAAAAA; margin-top: 0.3rem; font-family: monospace;'>Provider: {provider} | Prompt: {active_version}</div>",
+                f"<div style='font-size: 0.75rem; color: #AAAAAA; margin-top: 0.3rem; font-family: monospace;'>Provider: {provider_display} | Prompt: {active_version}</div>",
                 unsafe_allow_html=True,
             )
 
@@ -258,7 +260,7 @@ def render_agent_studio_view(api_client) -> None:
                     "role": "assistant",
                     "content": output_text,
                     "tools_used": tools_used,
-                    "provider": provider,
+                    "provider": provider_display,
                 }
             )
 
