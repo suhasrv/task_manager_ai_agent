@@ -324,9 +324,9 @@ def render_settings_view(api_client, tasks: List[Dict[str, Any]]) -> None:
                 </div>
                 <h4 style="color: #FFFFFF; font-size: 0.95rem; margin-bottom: 0.55rem;">Quick System Links:</h4>
                 <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
-                    <a href="http://127.0.0.1:8000/docs" target="_blank" style="color: #8DD017; font-size: 0.85rem; text-decoration: none; display:inline-flex; align-items:center; gap:0.35rem;">{docs_icon}<span>FastAPI Swagger Docs</span>{ext_icon}</a>
-                    <a href="http://127.0.0.1:8000/api/v1/health" target="_blank" style="color: #8DD017; font-size: 0.85rem; text-decoration: none; display:inline-flex; align-items:center; gap:0.35rem;">{health_icon}<span>Health Check Endpoint</span>{ext_icon}</a>
-                    <a href="http://127.0.0.1:8000/redoc" target="_blank" style="color: #8DD017; font-size: 0.85rem; text-decoration: none; display:inline-flex; align-items:center; gap:0.35rem;">{code_icon}<span>ReDoc Documentation</span>{ext_icon}</a>
+                    <a href="{api_client.base_url.removesuffix('/api/v1').rstrip('/')}/docs" target="_blank" style="color: #8DD017; font-size: 0.85rem; text-decoration: none; display:inline-flex; align-items:center; gap:0.35rem;">{docs_icon}<span>FastAPI Swagger Docs</span>{ext_icon}</a>
+                    <a href="{api_client.base_url}/health" target="_blank" style="color: #8DD017; font-size: 0.85rem; text-decoration: none; display:inline-flex; align-items:center; gap:0.35rem;">{health_icon}<span>Health Check Endpoint</span>{ext_icon}</a>
+                    <a href="{api_client.base_url.removesuffix('/api/v1').rstrip('/')}/redoc" target="_blank" style="color: #8DD017; font-size: 0.85rem; text-decoration: none; display:inline-flex; align-items:center; gap:0.35rem;">{code_icon}<span>ReDoc Documentation</span>{ext_icon}</a>
                 </div>
             </div>
             """

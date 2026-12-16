@@ -13,17 +13,23 @@ from frontend.api import client as frontend_client
 
 
 def test_resolve_api_url_env_vs_st_secrets(monkeypatch):
-    """API_URL checks env vars first, falls back to st.secrets, then local default."""
-    monkeypatch.delenv("API_URL", raising=False)
-    monkeypatch.setattr(frontend_client.st, "secrets", {"API_URL": "https://user-space.hf.space/api/v1"})
-    assert frontend_client._resolve_api_url() == "https://user-space.hf.space/api/v1"
+    """_resolve_base_url checks st.secrets (API_BASE_URL/API_URL) first, then env vars, then local default."""
+    monkeypatch.setenv("API_BASE_URL", "http://env-should-yield:9000/api/v1")
+    monkeypatch.setenv("API_URL", "http://env-url-should-yield:9000/api/v1")
+    monkeypatch.setattr(frontend_client.st, "secrets", {"API_BASE_URL": "https://user-space.hf.space"})
+    assert frontend_client._resolve_base_url() == "https://user-space.hf.space/api/v1"
 
-    monkeypatch.setenv("API_URL", "http://127.0.0.1:9000/api/v1")
-    assert frontend_client._resolve_api_url() == "http://127.0.0.1:9000/api/v1"
+    monkeypatch.setattr(frontend_client.st, "secrets", {"API_URL": "https://render-app.onrender.com/api/v1/"})
+    assert frontend_client._resolve_base_url() == "https://render-app.onrender.com/api/v1"
 
-    monkeypatch.delenv("API_URL", raising=False)
     monkeypatch.setattr(frontend_client.st, "secrets", {})
-    assert frontend_client._resolve_api_url() == "http://127.0.0.1:8000/api/v1"
+    assert frontend_client._resolve_base_url() == "http://env-should-yield:9000/api/v1"
+
+    monkeypatch.delenv("API_BASE_URL", raising=False)
+    assert frontend_client._resolve_base_url() == "http://env-url-should-yield:9000/api/v1"
+
+    monkeypatch.delenv("API_URL", raising=False)
+    assert frontend_client._resolve_base_url() == "http://127.0.0.1:8000/api/v1"
 
 
 def test_cors_origins_env_parsing():

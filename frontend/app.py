@@ -71,8 +71,8 @@ def main() -> None:
                         Backend Service Offline or Starting
                     </div>
                     <div style="color: #FDA4AF; font-size: 0.85rem; margin-top: 0.2rem;">
-                        Cannot connect to FastAPI backend at <code>http://127.0.0.1:8000/api/v1</code>.
-                        Please ensure the backend server is running.
+                        Cannot connect to FastAPI backend at <code>{html.escape(api_client.base_url)}</code>.
+                        Please ensure the backend server is running or waking up.
                     </div>
                 </div>
             </div>

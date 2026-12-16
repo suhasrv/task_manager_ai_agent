@@ -34,18 +34,35 @@ def _demo_session_id() -> str:
         return "cli-session"
 
 
-def _resolve_api_url() -> str:
-    """Resolve backend API URL from env vars first, then Streamlit Cloud secrets."""
-    env_url = os.getenv("API_URL")
-    if env_url:
-        return env_url
-    try:
-        secret_url = st.secrets.get("API_URL")
-        if secret_url:
-            return str(secret_url)
-    except Exception:
-        pass
+def _normalize_api_url(url: str) -> str:
+    """Normalize backend base URL and ensure /api/v1 router prefix is present."""
+    cleaned = str(url).strip().rstrip("/")
+    if cleaned and not cleaned.endswith("/api/v1"):
+        cleaned = f"{cleaned}/api/v1"
+    return cleaned
+
+
+def _resolve_base_url() -> str:
+    """Resolve backend API URL: Streamlit secrets first, then env vars, then local default."""
+    # 1. Streamlit Cloud secrets (supports both API_BASE_URL and API_URL)
+    for key in ("API_BASE_URL", "API_URL"):
+        try:
+            url = st.secrets[key]
+            if url:
+                return _normalize_api_url(str(url))
+        except Exception:
+            pass
+    # 2. Environment variables
+    for key in ("API_BASE_URL", "API_URL"):
+        url = os.getenv(key)
+        if url:
+            return _normalize_api_url(url)
+    # 3. Local development default
     return "http://127.0.0.1:8000/api/v1"
+
+
+_resolve_api_url = _resolve_base_url
+BASE_URL = _resolve_base_url()
 
 
 class APIClient:
@@ -66,7 +83,7 @@ class APIClient:
             return
 
         setup_logging(layer="frontend", level="INFO")
-        self.base_url = (base_url or _resolve_api_url()).rstrip("/")
+        self.base_url = _normalize_api_url(base_url) if base_url else _resolve_base_url()
 
         self._client = httpx.Client(
             timeout=15.0,
@@ -200,7 +217,7 @@ class APIClient:
         """Check if backend is healthy; logs only connectivity state transitions."""
         t0 = time.time()
         try:
-            res = self._client.get(f"{self.base_url}/health", timeout=3.0)
+            res = self._client.get(f"{self.base_url}/health", timeout=10.0)
             healthy = res.status_code == 200
             if self._last_health_state is False and healthy:
                 record_event(

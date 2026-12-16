@@ -41,8 +41,8 @@ Although this app orchestrates three NVIDIA Nemotron models, **all LLM inference
    - **Repository / Branch:** `suhasrv/task_manager_ai_agent` (`main`)
    - **Main file path:** `frontend/app.py` *(Streamlit Cloud automatically picks up [`frontend/requirements.txt`](../frontend/requirements.txt) next to `frontend/app.py`, skipping heavy backend dependencies in root `requirements.txt`)*
    - **Python version (Advanced settings → Python version):** **`3.12`** *(Recommended; avoids Python 3.14 source builds, though `frontend/requirements.txt` resolves binary wheels on both 3.12 and 3.14)*
-3. Configure **Secrets**:
+3. Configure **Secrets** (`st.secrets` takes priority over env vars; supports `API_BASE_URL` or `API_URL`):
    ```toml
-   API_URL = "https://<your-render-or-hf-service>/api/v1"
+   API_BASE_URL = "https://<your-render-or-hf-service>/api/v1"
    ```
 4. If updating an existing Streamlit Cloud app that lacked the Python `3.12` selector in Settings, **Delete app → Redeploy** choosing `3.12` under Advanced settings.
