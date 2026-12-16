@@ -18,6 +18,8 @@ def test_resolve_api_url_env_vs_st_secrets(monkeypatch):
     monkeypatch.setenv("API_URL", "http://env-url-should-yield:9000/api/v1")
     monkeypatch.setattr(frontend_client.st, "secrets", {"API_BASE_URL": "https://user-space.hf.space"})
     assert frontend_client._resolve_base_url() == "https://user-space.hf.space/api/v1"
+    # Re-instantiating singleton APIClient picks up updated st.secrets cleanly
+    assert frontend_client.APIClient().base_url == "https://user-space.hf.space/api/v1"
 
     monkeypatch.setattr(frontend_client.st, "secrets", {"API_URL": "https://render-app.onrender.com/api/v1/"})
     assert frontend_client._resolve_base_url() == "https://render-app.onrender.com/api/v1"
@@ -30,6 +32,27 @@ def test_resolve_api_url_env_vs_st_secrets(monkeypatch):
 
     monkeypatch.delenv("API_URL", raising=False)
     assert frontend_client._resolve_base_url() == "http://127.0.0.1:8000/api/v1"
+    # Restore singleton clean state for subsequent tests
+    frontend_client.APIClient()
+
+
+def test_frontend_has_no_backend_imports():
+    """Frontend package must remain decoupled from backend.* modules (HTTP-only boundary)."""
+    import ast
+    import pathlib
+
+    for py_file in pathlib.Path("frontend").rglob("*.py"):
+        tree = ast.parse(py_file.read_text(encoding="utf-8", errors="ignore"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    assert not alias.name.startswith("backend"), (
+                        f"{py_file} imports {alias.name}"
+                    )
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                assert not node.module.startswith("backend"), (
+                    f"{py_file} imports from {node.module}"
+                )
 
 
 def test_cors_origins_env_parsing():

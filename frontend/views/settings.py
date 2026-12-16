@@ -50,7 +50,7 @@ def render_settings_view(api_client, tasks: List[Dict[str, Any]]) -> None:
             st.markdown("<div style='height: 1.7rem;'></div>", unsafe_allow_html=True)
             if st.button("Test Ping", icon=":material/cable:", use_container_width=True):
                 t0 = time.time()
-                is_ok = api_client.check_health()
+                is_ok = api_client.check_health(bypass_cache=True)
                 latency_ms = int((time.time() - t0) * 1000)
                 if is_ok:
                     st.toast(

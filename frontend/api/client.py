@@ -4,8 +4,9 @@ import uuid
 from typing import List, Dict, Any, Optional
 import httpx
 import streamlit as st
+from dotenv import load_dotenv
 
-from backend.utils.app_logger import (
+from frontend.utils.client_logger import (
     setup_logging,
     record_event,
     read_events,
@@ -14,6 +15,11 @@ from backend.utils.app_logger import (
     extract_failure_location,
     format_traceback,
 )
+
+try:
+    load_dotenv()
+except Exception:
+    pass
 
 
 def _current_ui_view() -> str:
@@ -65,10 +71,52 @@ _resolve_api_url = _resolve_base_url
 BASE_URL = _resolve_base_url()
 
 
+@st.cache_data(ttl=30, show_spinner=False)
+def get_health(base_url: str) -> bool:
+    """Cached backend health check (30s TTL) to avoid per-rerun connection floods."""
+    return APIClient(base_url)._check_health_uncached()
+
+
+@st.cache_data(ttl=30, show_spinner=False)
+def _cached_list_tasks(
+    base_url: str,
+    status: Optional[str],
+    priority: Optional[str],
+    limit: int,
+    offset: int,
+) -> List[Dict[str, Any]]:
+    return APIClient(base_url)._list_tasks_uncached(
+        status=status, priority=priority, limit=limit, offset=offset
+    )
+
+
+@st.cache_data(ttl=30, show_spinner=False)
+def _cached_prompt_version(base_url: str) -> Dict[str, Any]:
+    return APIClient(base_url)._get_prompt_version_uncached()
+
+
+@st.cache_data(ttl=30, show_spinner=False)
+def _cached_eval_summary(base_url: str) -> Dict[str, Any]:
+    return APIClient(base_url)._get_eval_summary_uncached()
+
+
+@st.cache_data(ttl=30, show_spinner=False)
+def _cached_chat_quota(base_url: str, session_id: str) -> Dict[str, Any]:
+    return APIClient(base_url)._get_chat_quota_uncached()
+
+
+def _invalidate_api_cache() -> None:
+    """Clear Streamlit API data cache after mutations."""
+    try:
+        st.cache_data.clear()
+    except Exception:
+        pass
+
+
 class APIClient:
     """
     Robust HTTP API Client connecting the Streamlit frontend to the FastAPI backend.
-    Includes connection pooling, end-to-end X-Request-ID tracing, and structured error telemetry.
+    Includes explicit timeouts, zero auto-retry floods, TTL caching, and error telemetry.
     """
     _instance = None
 
@@ -80,14 +128,20 @@ class APIClient:
 
     def __init__(self, base_url: Optional[str] = None):
         if getattr(self, "_initialized", False):
+            # Always re-resolve URL if none explicitly passed so st.secrets overrides stale defaults
+            if base_url:
+                self.base_url = _normalize_api_url(base_url)
+            else:
+                self.base_url = _resolve_base_url()
             return
 
         setup_logging(layer="frontend", level="INFO")
         self.base_url = _normalize_api_url(base_url) if base_url else _resolve_base_url()
 
         self._client = httpx.Client(
-            timeout=15.0,
+            timeout=httpx.Timeout(15.0, connect=10.0),
             limits=httpx.Limits(max_keepalive_connections=10, max_connections=20),
+            transport=httpx.HTTPTransport(retries=0),
         )
         self._last_health_state: Optional[bool] = None
         self.last_error: Optional[Dict[str, Any]] = None
@@ -213,8 +267,14 @@ class APIClient:
                 raise
             return return_on_error
 
-    def check_health(self) -> bool:
-        """Check if backend is healthy; logs only connectivity state transitions."""
+    def check_health(self, bypass_cache: bool = False) -> bool:
+        """Check if backend is healthy (30s cached by default)."""
+        if bypass_cache:
+            return self._check_health_uncached()
+        return get_health(self.base_url)
+
+    def _check_health_uncached(self) -> bool:
+        """Direct uncached health check with strict 10s timeout."""
         t0 = time.time()
         try:
             res = self._client.get(f"{self.base_url}/health", timeout=10.0)
@@ -269,8 +329,21 @@ class APIClient:
         priority: Optional[str] = None,
         limit: int = 100,
         offset: int = 0,
+        bypass_cache: bool = False,
     ) -> List[Dict[str, Any]]:
-        """List tasks with optional status and priority filtering."""
+        """List tasks with optional filtering (30s cached)."""
+        if bypass_cache:
+            return self._list_tasks_uncached(status=status, priority=priority, limit=limit, offset=offset)
+        return _cached_list_tasks(self.base_url, status, priority, limit, offset)
+
+    def _list_tasks_uncached(
+        self,
+        status: Optional[str] = None,
+        priority: Optional[str] = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> List[Dict[str, Any]]:
+        """Direct uncached task fetch with explicit 15s timeout."""
         params: Dict[str, Any] = {"limit": limit, "offset": offset}
         if status and status.lower() != "all":
             params["status"] = status.lower()
@@ -282,6 +355,7 @@ class APIClient:
             "/tasks",
             "list_tasks",
             params=params,
+            timeout=15.0,
             return_on_error=[],
             silent_success=True,
         )
@@ -293,30 +367,37 @@ class APIClient:
             "GET",
             f"/tasks/{task_id}",
             "get_task",
+            timeout=10.0,
             return_on_error=None,
             suppress_404=True,
         )
 
     def create_task(self, task_data: Dict[str, Any]) -> Dict[str, Any]:
         """Create a new task."""
-        return self._request(
+        res = self._request(
             "POST",
             "/tasks",
             "create_task",
             json=task_data,
+            timeout=15.0,
             raise_on_error=True,
             return_on_error={},
         )
+        _invalidate_api_cache()
+        return res
 
     def update_task(self, task_id: str, updates: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         """Update task fields."""
-        return self._request(
+        res = self._request(
             "PATCH",
             f"/tasks/{task_id}",
             "update_task",
             json=updates,
+            timeout=15.0,
             return_on_error=None,
         )
+        _invalidate_api_cache()
+        return res
 
     def delete_task(self, task_id: str) -> bool:
         """Delete a task by ID."""
@@ -324,16 +405,25 @@ class APIClient:
             "DELETE",
             f"/tasks/{task_id}",
             "delete_task",
+            timeout=15.0,
             return_on_error=False,
         )
+        _invalidate_api_cache()
         return bool(res)
 
     def delete_tasks(self, task_ids: List[str]) -> int:
         """Batch delete multiple tasks by ID. Returns count of successfully deleted tasks."""
         deleted_count = 0
         for tid in task_ids:
-            if self.delete_task(tid):
+            if self._request(
+                "DELETE",
+                f"/tasks/{tid}",
+                "delete_task",
+                timeout=15.0,
+                return_on_error=False,
+            ):
                 deleted_count += 1
+        _invalidate_api_cache()
         return deleted_count
 
     def agent_chat(
@@ -366,6 +456,7 @@ class APIClient:
                 "error": err_msg,
                 "output": err_msg if is_rate_limit else f"Could not reach AI Agent: {err_msg}",
             }
+        _invalidate_api_cache()
         return resp
 
     def search_tasks(self, query: str) -> Dict[str, Any]:
@@ -375,6 +466,7 @@ class APIClient:
             "/search",
             "search_tasks",
             params={"q": query},
+            timeout=20.0,
             return_on_error={"results": {"ids": [[]]}, "tasks": []},
         )
         return resp if isinstance(resp, dict) else {"results": {"ids": [[]]}, "tasks": []}
@@ -399,48 +491,65 @@ class APIClient:
             return_on_error={"status": "error", "output": "Failed to fetch next task"},
         )
 
-    def get_prompt_version(self) -> Dict[str, Any]:
-        """Get active prompt version and orchestration metadata."""
+    def get_prompt_version(self, bypass_cache: bool = False) -> Dict[str, Any]:
+        """Get active prompt version and orchestration metadata (30s cached)."""
+        if bypass_cache:
+            return self._get_prompt_version_uncached()
+        return _cached_prompt_version(self.base_url)
+
+    def _get_prompt_version_uncached(self) -> Dict[str, Any]:
         return self._request(
             "GET",
             "/agent/prompt-version",
             "get_prompt_version",
-            timeout=5.0,
+            timeout=10.0,
             silent_success=True,
             return_on_error={"active_version": "v2.0.0", "orchestration": "LangGraph StateGraph"},
         )
 
-    def get_eval_summary(self) -> Dict[str, Any]:
-        """Get benchmark evaluation scores history."""
+    def get_eval_summary(self, bypass_cache: bool = False) -> Dict[str, Any]:
+        """Get benchmark evaluation scores history (30s cached)."""
+        if bypass_cache:
+            return self._get_eval_summary_uncached()
+        return _cached_eval_summary(self.base_url)
+
+    def _get_eval_summary_uncached(self) -> Dict[str, Any]:
         return self._request(
             "GET",
             "/agent/eval-summary",
             "get_eval_summary",
-            timeout=5.0,
+            timeout=10.0,
             silent_success=True,
             return_on_error={"eval_history": []},
         )
 
-    def get_chat_quota(self) -> Dict[str, Any]:
-        """Get remaining hourly AI chat quota for this session."""
+    def get_chat_quota(self, bypass_cache: bool = False) -> Dict[str, Any]:
+        """Get remaining hourly AI chat quota for this session (30s cached)."""
+        if bypass_cache:
+            return self._get_chat_quota_uncached()
+        return _cached_chat_quota(self.base_url, _demo_session_id())
+
+    def _get_chat_quota_uncached(self) -> Dict[str, Any]:
         return self._request(
             "GET",
             "/agent/quota",
             "get_chat_quota",
-            timeout=5.0,
+            timeout=10.0,
             silent_success=True,
             return_on_error={"limit": 20, "used": 0, "remaining": 20},
         )
 
     def reset_demo_data(self) -> Dict[str, Any]:
         """Reset demo workspace tasks and vector index to starter state."""
-        return self._request(
+        res = self._request(
             "POST",
             "/demo/reset",
             "reset_demo_data",
             timeout=30.0,
             return_on_error={"status": "error"},
         )
+        _invalidate_api_cache()
+        return res
 
     def get_logs(
         self,

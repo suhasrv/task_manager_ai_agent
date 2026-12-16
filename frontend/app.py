@@ -18,12 +18,12 @@ st.set_page_config(
 )
 
 # 2. Imports from atomic modules
-from backend.utils.app_logger import (
+from frontend.utils.client_logger import (
     extract_failure_location,
     format_traceback,
     record_event,
 )
-from frontend.api.client import APIClient
+from frontend.api.client import APIClient, get_health
 from frontend.components.icons import (
     get_embedded_fonts_css,
     icon_squircle,
@@ -61,7 +61,7 @@ def main() -> None:
 
     active_page = render_sidebar(api_client, tasks)
 
-    if not api_client.check_health():
+    if not get_health(api_client.base_url):
         render_html(
             f"""
             <div class="stat-card urgent" style="margin-bottom: 1.5rem; display:flex; align-items:center; gap:0.85rem;">

@@ -1,6 +1,5 @@
-# Lightweight Frontend Dependencies (picked up automatically by Streamlit Community Cloud for frontend/app.py)
-# Keep >=1.51.0 so :material/* icons work AND pyarrow pre-built wheels install cleanly on Python 3.12 & 3.14
+# Lightweight Frontend-Only Dependencies (picked up automatically by Streamlit Community Cloud)
+# Zero backend modules (no chromadb, supabase, langchain, langgraph, loguru, asyncpg)
 streamlit>=1.51.0
 httpx>=0.28.0,<1.0.0
-loguru>=0.7.2
 python-dotenv>=1.0.0
