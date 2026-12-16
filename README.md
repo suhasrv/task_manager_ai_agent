@@ -243,8 +243,8 @@ python -m venv venv
 # Linux / macOS
 source venv/bin/activate
 
-# Install dependencies
-pip install -r requirements-final.txt
+# Install dependencies (same requirements.txt used by Dockerfile)
+pip install -r requirements.txt
 ```
 
 ### 3. Configure Environment Variables (`.env`)
