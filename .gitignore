@@ -61,7 +61,8 @@ htmlcov/
 # Streamlit
 .streamlit/secrets.toml
 
-# Backups & Agent internal caches
+# Backups & Agent internal caches & raw icon packs
 frontend_backup/
 .agents/
+.assets/
 
